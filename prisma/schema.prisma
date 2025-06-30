@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  TA
+  TA_ADMIN
+  HIRING_MANAGER
+  SUPER_ADMIN
+}
+
+model User {
+  id       String   @id @default(uuid())
+  name     String
+  email    String   @unique
+  password String
+  roleId   String
+  role     Role     @relation(fields: [roleId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Role {
+  id    String    @id @default(uuid())
+  name  RoleName  @unique
+  users User[]
+}
+
+model Candidate {
+  id         String   @id @default(uuid())
+  firstName  String
+  lastName   String
+  email      String   @unique
+  phone      String?
+  skills     String[] @db.Text
+  resumeUrl  String
+  jobId      String
+  job        Job      @relation(fields: [jobId], references: [id])
+  tests      Test[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Job {
+  id             String      @id @default(uuid())
+  description    String
+  descriptionUrl String[]
+  candidates     Candidate[]
+  tests          Test[]
+  jobRoleId      Int
+  countryId      Int
+  jobTypeId      Int
+  projectId      Int
+
+  jobRole        JobRole  @relation(fields: [jobRoleId], references: [id])
+  country        Country  @relation(fields: [countryId], references: [id])
+  jobType        JobType  @relation(fields: [jobTypeId], references: [id])
+  project        Project  @relation(fields: [projectId], references: [id])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model JobRole {
+  id    Int    @id @default(autoincrement())
+  title String @unique
+  jobs  Job[]
+}
+
+model Country {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  jobs  Job[]
+}
+
+model JobType {
+  id    Int    @id @default(autoincrement())
+  type  String @unique
+  jobs  Job[]
+}
+
+model Project {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  jobs  Job[]
+}
+
+model Test {
+  id         String     @id @default(uuid())
+  candidate  Candidate  @relation(fields: [candidateId], references: [id])
+  candidateId String
+  job        Job        @relation(fields: [jobId], references: [id])
+  jobId      String
+  status     TestStatus @default(PENDING)
+  score      Float?
+  testLink   String     @unique
+  createdAt  DateTime   @default(now())
+  expiresAt  DateTime
+  reminders  Reminder[]
+}
+
+enum TestStatus {
+  PENDING
+  COMPLETED
+}
+
+model Reminder {
+  id       String       @id @default(uuid())
+  test     Test         @relation(fields: [testId], references: [id])
+  testId   String
+  sentAt   DateTime     @default(now())
+  type     ReminderType
+}
+
+enum ReminderType {
+  FIRST
+  FINAL
+}
