@@ -6,7 +6,7 @@ import fs from 'fs';
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     const jobId = req.params.jobId;
-    const uploadPath = path.join(__dirname, '../uploads/JobDescription', jobId);
+    const uploadPath = path.join(__dirname, '../../../uploads/JobDescriptions', jobId);
 
     // Create directory if not exists
     fs.mkdirSync(uploadPath, { recursive: true });

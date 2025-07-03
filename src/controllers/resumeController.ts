@@ -2,6 +2,10 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db';
 import { successResponse, errorResponse } from '../utils/response';
+import fs from 'fs';
+import path from 'path';
+import axios from 'axios';
+const FormData = require('form-data');
 
 export const uploadCandidate = async (req: Request, res: Response) => {
   try {
@@ -54,3 +58,79 @@ export const bulkUploadCandidates = async (req: Request, res: Response) => {
         errorResponse(res, error, 'Upload failed');
       }
 };
+
+// Upload Resumes and Fetch Details
+export const uploadResumes = async (req: Request, res: Response) => {
+    try {
+      const files = req.files as Express.Multer.File[];
+      const { jobId } = req.body;
+  
+      // ✅ Get Job Details for folder structure
+      const job = await prisma.job.findUnique({
+        where: { id: jobId },
+        include: { country: true, project: true },
+      });
+  
+      if (!job) { 
+        errorResponse(res, {}, {},'Job not found', 404)
+        return;
+      }
+      
+  
+      const year = new Date().getFullYear();
+      const month = String(new Date().getMonth() + 1).padStart(2, '0');
+      const country = job.country.name.replace(/\s+/g, '_');
+      const project = job.project.name.replace(/\s+/g, '_');
+  
+      const candidates: any[] = [];
+  
+      for (const file of files) {
+        const targetDir = path.join('uploads', 'resumes', String(year), month, country, project);
+        fs.mkdirSync(targetDir, { recursive: true });
+  
+        const targetPath = path.join(targetDir, file.originalname);
+        fs.renameSync(file.path, targetPath); // Move file from temp to final location
+  
+        // Send to Python microservice
+        const form = new FormData();
+        form.append('resume', fs.createReadStream(targetPath), file.originalname);
+  
+        const parsedResponse = await axios.post(
+          'http://localhost:5000/parse-resume',
+          form,
+          { headers: form.getHeaders() }
+        );
+  
+        const parsed = parsedResponse.data;
+  
+        if (parsed.status === 'success') {
+          const { name, email, phone, skills } = parsed.data;
+          const [firstName, ...rest] = name?.split(' ') ?? ['Unknown'];
+          const lastName = rest.join(' ') || 'N/A';
+  
+          const candidate = await prisma.candidate.create({
+            data: {
+              firstName,
+              lastName,
+              email,
+              phone,
+              skills,
+              resumeUrl: targetPath,
+              jobId,
+            },
+          });
+  
+          candidates.push(candidate);
+        } else {
+          console.error(`Parsing failed for ${file.originalname}:`, parsed.message);
+        }
+      }
+
+        successResponse(res, candidates, 'Resumes processed and candidates created');
+        return
+    } catch (error) {
+      console.error('Upload failed:', error);
+        errorResponse(res, error, 'Resume upload or parsing failed');
+        return
+    }
+  };

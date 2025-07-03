@@ -1,12 +1,14 @@
 import express from 'express';
-import { bulkUploadCandidates } from '../controllers/resumeController';
+import { bulkUploadCandidates, uploadResumes } from '../controllers/resumeController';
 import { verifyToken } from '../middleware/authMiddleware';
 import multer from 'multer';
+import { resumeUpload } from '../middleware/multerMiddleware/multerResume';
 
 const router = express.Router();
-const upload = multer({ dest: 'uploads/' });
+// const upload = multer({ dest: 'uploads/' });
 
 // router.post('/upload', upload.single('resume'), bulkUploadCandidates);
-router.post('/upload', verifyToken, upload.array('resume', 10), bulkUploadCandidates);
+router.post('/upload-resumes', verifyToken, resumeUpload, uploadResumes);
+// router.post('/upload', verifyToken, upload.array('resume', 10), bulkUploadCandidates);
 
 export default router;
