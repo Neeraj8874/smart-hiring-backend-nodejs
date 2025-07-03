@@ -20,15 +20,17 @@ model User {
   email    String   @unique
   password String
   roleId   String
+  isActive Boolean  @default(true)
   role     Role     @relation(fields: [roleId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model Role {
-  id    String    @id @default(uuid())
-  name  RoleName  @unique
-  users User[]
+  id        String    @id @default(uuid())
+  name      RoleName  @unique
+  isActive  Boolean   @default(true)
+  users     User[]
 }
 
 model Candidate {
@@ -40,6 +42,7 @@ model Candidate {
   skills     String[] @db.Text
   resumeUrl  String
   jobId      String
+  isActive   Boolean  @default(true)
   job        Job      @relation(fields: [jobId], references: [id])
   tests      Test[]
   createdAt  DateTime @default(now())
@@ -52,10 +55,11 @@ model Job {
   descriptionUrl String[]
   candidates     Candidate[]
   tests          Test[]
-  jobRoleId      Int
-  countryId      Int
-  jobTypeId      Int
-  projectId      Int
+  jobRoleId      String
+  countryId      String
+  jobTypeId      String
+  projectId      String
+  isActive       Boolean  @default(true)
 
   jobRole        JobRole  @relation(fields: [jobRoleId], references: [id])
   country        Country  @relation(fields: [countryId], references: [id])
@@ -66,27 +70,31 @@ model Job {
 }
 
 model JobRole {
-  id    Int    @id @default(autoincrement())
-  title String @unique
-  jobs  Job[]
+  id        String    @id @default(uuid())
+  title     String    @unique
+  isActive  Boolean   @default(true)
+  jobs      Job[]
 }
 
 model Country {
-  id    Int    @id @default(autoincrement())
-  name  String @unique
-  jobs  Job[]
+  id        String    @id @default(uuid())
+  name      String    @unique
+  isActive  Boolean   @default(true)
+  jobs      Job[]
 }
 
 model JobType {
-  id    Int    @id @default(autoincrement())
-  type  String @unique
-  jobs  Job[]
+  id        String    @id @default(uuid())
+  type      String    @unique
+  isActive  Boolean   @default(true)
+  jobs      Job[]
 }
 
 model Project {
-  id    Int    @id @default(autoincrement())
-  name  String @unique
-  jobs  Job[]
+  id        String    @id @default(uuid())
+  name      String    @unique
+  isActive  Boolean   @default(true)
+  jobs      Job[]
 }
 
 model Test {
@@ -98,6 +106,7 @@ model Test {
   status     TestStatus @default(PENDING)
   score      Float?
   testLink   String     @unique
+  isActive   Boolean    @default(true)
   createdAt  DateTime   @default(now())
   expiresAt  DateTime
   reminders  Reminder[]
@@ -114,6 +123,7 @@ model Reminder {
   testId   String
   sentAt   DateTime     @default(now())
   type     ReminderType
+  isActive Boolean      @default(true)
 }
 
 enum ReminderType {
