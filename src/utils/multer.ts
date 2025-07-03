@@ -1,27 +1,37 @@
+// middlewares/multerJobDescription.ts
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 
-// Ensure uploads directory exists
-const uploadDir = path.join(__dirname, '../uploads');
-if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir);
-
-// Configure multer to store files with original extension
 const storage = multer.diskStorage({
-  destination: uploadDir,
-  filename: (_req, file, cb) => {
-    const uniqueName = `${Date.now()}-${file.originalname}`;
-    cb(null, uniqueName);
+  destination: (req, file, cb) => {
+    const jobId = req.params.jobId;
+    const uploadPath = path.join(__dirname, '../uploads', jobId);
+
+    // Create directory if not exists
+    fs.mkdirSync(uploadPath, { recursive: true });
+
+    cb(null, uploadPath);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname);
+    const filename = `${Date.now()}-${file.originalname}`;
+    cb(null, filename);
   },
 });
+  
+
+const fileFilter = (req: any, file: any, cb: any) => {
+  const allowedTypes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+  if (allowedTypes.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Only .pdf, .doc, and .docx files are allowed'), false);
+  }
+};
 
 export const upload = multer({
   storage,
-  fileFilter: (_req, file, cb) => {
-    // Accept only PDF and DOC/DOCX
-    const allowed = /pdf|doc|docx/;
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (allowed.test(ext)) cb(null, true);
-    else cb(new Error('Only PDF and DOC/DOCX files are allowed'));
-  },
+  fileFilter,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
 });

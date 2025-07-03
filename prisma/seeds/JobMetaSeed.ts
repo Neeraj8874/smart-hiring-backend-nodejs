@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { v4 as uuidv4 } from 'uuid';
 
 const prisma = new PrismaClient();
 
@@ -9,7 +10,10 @@ async function main() {
     await prisma.jobRole.upsert({
       where: { title },
       update: {},
-      create: { title },
+      create: {
+        id: uuidv4(),
+        title,
+      },
     });
   }
 
@@ -19,7 +23,10 @@ async function main() {
     await prisma.country.upsert({
       where: { name },
       update: {},
-      create: { name },
+      create: {
+        id: uuidv4(),
+        name,
+      },
     });
   }
 
@@ -29,21 +36,27 @@ async function main() {
     await prisma.jobType.upsert({
       where: { type },
       update: {},
-      create: { type },
+      create: {
+        id: uuidv4(),
+        type,
+      },
     });
   }
 
   // Projects
-  const projects = ['Custom'];
+  const projects = ['Tonic', 'EZCorp', 'JCP'];
   for (const name of projects) {
     await prisma.project.upsert({
       where: { name },
       update: {},
-      create: { name },
+      create: {
+        id: uuidv4(),
+        name,
+      },
     });
   }
 
-  console.log('Seeded metadata tables.');
+  console.log('✅ Seeded metadata tables with UUIDs');
 }
 
 main()
