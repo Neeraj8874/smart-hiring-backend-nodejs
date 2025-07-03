@@ -6,7 +6,7 @@ import fs from 'fs';
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     const jobId = req.params.jobId;
-    const uploadPath = path.join(__dirname, '../uploads', jobId);
+    const uploadPath = path.join(__dirname, '../uploads/JobDescription', jobId);
 
     // Create directory if not exists
     fs.mkdirSync(uploadPath, { recursive: true });
@@ -30,7 +30,7 @@ const fileFilter = (req: any, file: any, cb: any) => {
   }
 };
 
-export const upload = multer({
+export const uploadJD = multer({
   storage,
   fileFilter,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
