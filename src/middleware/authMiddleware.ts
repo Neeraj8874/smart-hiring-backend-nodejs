@@ -20,11 +20,11 @@ declare global {
   }
 }
 
-export const verifyToken = (
+export const verifyToken = async(
   req: Request,
   res: Response,
   next: NextFunction
-): void => {
+): Promise<void> => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader) {
@@ -37,6 +37,20 @@ export const verifyToken = (
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET!) as JwtPayload;
+    if (!decoded.id) {
+      errorResponse(res, {}, {}, 'Invalid Token Payload!', 403);
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+    });
+
+    if (!user) {
+      errorResponse(res, {}, {}, 'User Not Found!', 404);
+      return;
+    }
+
     req.user = decoded;
     next();
   } catch (err) {
