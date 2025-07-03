@@ -3,11 +3,17 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../config/db'; // Adjust based on your setup
 import { errorResponse, successResponse } from '../utils/response';
+import { isValidEmail } from '../utils/validators';
 
 export const login = async (req: Request, res: Response): Promise<void> => {
   const { email, password } = req.body;
 
   try {
+    if (!email || !isValidEmail(email)) {
+      errorResponse(res, {}, {}, 'Invalid email address', 400);
+      return;
+    }
+
     const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user) {
@@ -38,6 +44,11 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 export const createUser = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name, email, password, role = 'TA' } = req.body;
+
+    if (!email || !isValidEmail(email)) {
+      errorResponse(res, {}, {}, 'Invalid email address', 400);
+      return;
+    }
 
     const doesUserExist = await prisma.user.findUnique({ where: { email } });
 
@@ -83,7 +94,7 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
       { expiresIn: '1d' }
     );
 
-    successResponse(res, {token}, {}, 'User Created Successfully!', 201);
+    successResponse(res, { token }, {}, 'User Created Successfully!', 201);
   } catch (err) {
     console.error('Create user error:', err);
     errorResponse(res, {}, err, 'Internal Server Error!', 500);
