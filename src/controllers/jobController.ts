@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db';
 import { successResponse, errorResponse } from '../utils/response';
+import path from 'path';
+import fs from 'fs';
 
 // CREATE
 export const createJob = async (req: Request, res: Response) => {
@@ -68,3 +70,96 @@ export const deleteJob = async (req: Request, res: Response) => {
     errorResponse(res, {}, error, 'Failed to delete job', 500);
   }
 };
+
+// Uplaod Job Description
+
+export const uploadJobDescriptions = async (req: Request, res: Response) => {
+    try {
+      const jobId = req.params.jobId;
+      const files = req.files as Express.Multer.File[];
+  
+      if (!files || files.length === 0) {
+        errorResponse(res, {}, {}, 'No JD files uploaded', 400);
+        return
+      }
+  
+      // Ensure job exists
+      const job = await prisma.job.findUnique({ where: { id: jobId } });
+      if (!job) {
+        errorResponse(res, {}, {}, 'Job not found', 404);
+        return
+      }
+  
+      const relativePaths = files.map(file => {
+        const relativePath = path.join('uploads', 'JobDescription', jobId, file.filename);
+        return relativePath.replace(/\\/g, '/'); // ensure forward slashes
+            
+      });
+  
+      // Append to existing descriptionUrl list
+      await prisma.job.update({
+        where: { id: jobId },
+        data: {
+          descriptionUrl: {
+            push: relativePaths,
+          },
+        },
+      });
+  
+        successResponse(res, { jobId, jdUrls: relativePaths}, {}, 'Job Descriptions uploaded successfully');
+        return;
+    } catch (error) {
+        console.log(error)
+       errorResponse(res, {}, error, 'Upload failed');
+       return;
+    }
+  };
+
+  // Delete Job Description
+
+  export const deleteJobDescription = async (req: Request, res: Response) => {
+    try {
+      const { jobId } = req.params;
+      const { filename } = req.body;
+  
+      if (!filename) {
+        errorResponse(res, {}, {}, 'Filename is required', 400);
+        return;
+      }
+  
+      // Get the job
+      const job = await prisma.job.findUnique({ where: { id: jobId } });
+  
+      if (!job) {
+        errorResponse(res, {}, {}, 'Job not found', 404);
+        return;
+      }
+  
+      const fullPath = path.join(__dirname, '../uploads/JobDescription', jobId, filename);
+      const relativePath = path.join('uploads', 'JobDescription', jobId, filename).replace(/\\/g, '/');
+  
+      if (!job.descriptionUrl.includes(relativePath)) {
+        errorResponse(res, {}, {}, 'File not associated with this job', 400);
+        return;
+      }
+  
+      // Delete file from filesystem
+      if (fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+  
+      // Remove path from descriptionUrl array
+      const updatedUrls = job.descriptionUrl.filter((url:any) => url !== relativePath);
+  
+      await prisma.job.update({
+        where: { id: jobId },
+        data: {
+          descriptionUrl: updatedUrls,
+        },
+      });
+  
+        successResponse(res, {}, 'Job Description deleted successfully');
+    } catch (error) {
+        errorResponse(res, error, 'Failed to delete JD file');
+    }
+  };
