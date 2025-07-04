@@ -2,22 +2,31 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { prisma } from '../../config/db';
 
 const storage = multer.diskStorage({
   destination: async (req, file, cb) => {
-    const { country, project } = req.body;
+    const { countryId, projectId } = req.body;
 
     const now = new Date();
     const year = now.getFullYear();
     const month = `${now.getMonth() + 1}`.padStart(2, '0');
+
+    const country = await prisma.country.findUnique({
+        where: { id: countryId}
+    })
+
+    const project = await prisma.project.findUnique({
+        where: { id: projectId}
+    })
 
     const folderPath = path.join(
       __dirname,
       '../../../uploads/resumes',
       year.toString(),
       month,
-      country,
-      project
+      country.name,
+      project.name
     );
 
     fs.mkdirSync(folderPath, { recursive: true });

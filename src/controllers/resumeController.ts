@@ -116,7 +116,11 @@ export const uploadResumes = async (req: Request, res: Response) => {
               phone,
               skills,
               resumeUrl: targetPath,
-              jobId,
+              job: {
+                connect: {
+                  id: jobId, // use jobId here
+                },
+              },
             },
           });
   
