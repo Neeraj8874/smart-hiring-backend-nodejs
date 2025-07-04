@@ -14,19 +14,91 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({ where: { email }, include: { loginAttempt: true } });
 
     if (!user) {
       errorResponse(res, {}, {}, 'User not found', 404);
       return;
     }
 
+    const attempt = user.loginAttempt;
+
+    if (attempt?.isLocked) {
+      const now = new Date();
+      if (attempt.lockExpiresAt && attempt.lockExpiresAt > now) {
+        const waitTime = Math.ceil((attempt.lockExpiresAt.getTime() - now.getTime()) / 60000);
+        errorResponse(res, {}, {}, `Account locked. Try again in ${waitTime} minute(s)`, 403);
+        return;
+      }
+
+      await prisma.userLoginAttempt.update({
+        where: { userId: user.id },
+        data: {
+          isLocked: false,
+          failedAttempts: 0,
+          lockExpiresAt: null,
+          lastFailedAt: null,
+        },
+      });
+    }
+
     const isValid = await bcrypt.compare(password, user.password);
     if (!isValid) {
+      const newAttempts = (attempt?.failedAttempts || 0) + 1;
+      if (newAttempts >= 3) {
+        const lockUntil = new Date(Date.now() + 10 * 60 * 1000);
+        await prisma.userLoginAttempt.upsert({
+          where: { userId: user.id },
+          update: {
+            failedAttempts: newAttempts,
+            isLocked: true,
+            lockExpiresAt: lockUntil,
+            lastFailedAt: new Date(),
+          },
+          create: {
+            userId: user.id,
+            failedAttempts: newAttempts,
+            isLocked: true,
+            lockExpiresAt: lockUntil,
+            lastFailedAt: new Date(),
+          },
+        });
+
+        errorResponse(res, {}, {}, 'Account locked due to too many failed login attempts. Try again later.', 403);
+        return
+      }
+
+      await prisma.userLoginAttempt.upsert({
+        where: { userId: user.id },
+        update: {
+          failedAttempts: newAttempts,
+          lastFailedAt: new Date(),
+        },
+        create: {
+          userId: user.id,
+          failedAttempts: newAttempts,
+          lastFailedAt: new Date(),
+        },
+      });
+
       errorResponse(res, {}, {}, 'Invalid Password!', 401);
       return;
     }
 
+    await prisma.userLoginAttempt.upsert({
+      where: { userId: user.id },
+      update: {
+        failedAttempts: 0,
+        lastFailedAt: null,
+        isLocked: false,
+        lockExpiresAt: null,
+      },
+      create: {
+        userId: user.id,
+        failedAttempts: 0,
+      },
+    });
+    
     const token = jwt.sign(
       { id: user.id, role: user.role },
       process.env.JWT_SECRET!,
