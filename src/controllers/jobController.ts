@@ -72,7 +72,6 @@ export const deleteJob = async (req: Request, res: Response) => {
 };
 
 // Uplaod Job Description
-
 export const uploadJobDescriptions = async (req: Request, res: Response) => {
     try {
       const jobId = req.params.jobId;
@@ -91,7 +90,7 @@ export const uploadJobDescriptions = async (req: Request, res: Response) => {
       }
   
       const relativePaths = files.map(file => {
-        const relativePath = path.join('uploads', 'JobDescription', jobId, file.filename);
+        const relativePath = path.join('uploads', 'JobDescriptions', jobId, file.filename);
         return relativePath.replace(/\\/g, '/'); // ensure forward slashes
             
       });
@@ -116,7 +115,6 @@ export const uploadJobDescriptions = async (req: Request, res: Response) => {
   };
 
   // Delete Job Description
-
   export const deleteJobDescription = async (req: Request, res: Response) => {
     try {
       const { jobId } = req.params;

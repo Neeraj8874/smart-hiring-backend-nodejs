@@ -13,7 +13,7 @@ const storage = multer.diskStorage({
 
     const folderPath = path.join(
       __dirname,
-      '../uploads/resumes',
+      '../../../uploads/resumes',
       year.toString(),
       month,
       country,

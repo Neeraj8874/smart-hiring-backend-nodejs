@@ -2,6 +2,7 @@ import express from 'express';
 import { createJob, deleteJob, deleteJobDescription, getAllJobs, getJobById, updateJob, uploadJobDescriptions } from '../controllers/jobController';
 import { verifyToken } from '../middleware/authMiddleware';
 import { uploadJD } from '../middleware/multerMiddleware/multerJD';
+import { resumeUpload } from '../middleware/multerMiddleware/multerResume';
 
 const router = express.Router();
 
