@@ -2,8 +2,8 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../config/db'; // Adjust based on your setup
-import { errorResponse, successResponse } from '../utils/response';
-import { isValidEmail } from '../utils/validators';
+import { errorResponse, successResponse } from '../utils/response'
+import { isValidEmail, isValidPassword } from '../utils/validators';
 
 export const login = async (req: Request, res: Response): Promise<void> => {
   const { email, password } = req.body;
@@ -57,9 +57,9 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    if (!password || password.length < 8) {
-      errorResponse(res, {}, {}, 'Password must be at least 8 characters', 400);
-      return
+    if (!password || !isValidPassword(password)) {
+      errorResponse(res, {}, {}, 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.', 400);
+      return;
     }
 
     // Check if role exists
@@ -138,8 +138,9 @@ export const resetUserPassword = async (req: Request, res: Response): Promise<vo
     const { id } = req.params;
     const { newPassword } = req.body;
 
-    if (!newPassword || newPassword.length < 8) {
-      errorResponse(res, {}, {}, 'Password must be at least 8 characters', 400);
+    if (!newPassword || !isValidPassword(newPassword)) {
+      errorResponse(res, {}, {}, 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.', 400);
+      return;
     }
 
     const user = await prisma.user.findUnique({ where: { id } });
