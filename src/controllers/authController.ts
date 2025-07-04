@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../config/db'; // Adjust based on your setup
-import { errorResponse, successResponse } from '../utils/response'
+import { errorResponse, successResponse } from '../utils/response';
 import { isValidEmail, isValidPassword } from '../utils/validators';
 
 export const login = async (req: Request, res: Response): Promise<void> => {
