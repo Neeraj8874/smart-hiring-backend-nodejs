@@ -21,9 +21,21 @@ model User {
   password String
   roleId   String
   isActive Boolean  @default(true)
+  loginAttempt UserLoginAttempt?
   role     Role     @relation(fields: [roleId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model UserLoginAttempt{
+  id        String   @id @default(uuid())
+  userId    String
+  failedAttempts Int @default(0)
+  isLocked Boolean @default(false)
+  lockExpiresAt   DateTime?
+  lastFailedAt    DateTime?
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId])
 }
 
 model Role {
