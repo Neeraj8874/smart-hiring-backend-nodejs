@@ -65,30 +65,45 @@ export const uploadResumes = async (req: Request, res: Response) => {
       const files = req.files as Express.Multer.File[];
       const { jobId } = req.body;
   
-      // ✅ Get Job Details for folder structure
+      if (!jobId) {
+        errorResponse(res, {}, {}, 'countryId, projectId, and jobId are required', 400);
+        return;
+      }
+
+        // ✅ Get Job Details for folder structure
       const job = await prisma.job.findUnique({
         where: { id: jobId },
         include: { country: true, project: true },
       });
   
       if (!job) { 
-        errorResponse(res, {}, {},'Job not found', 404)
+        errorResponse(res, {}, {}, 'Job not found', 404)
         return;
       }
+
+        const now = new Date();
+        const year = now.getFullYear().toString();
+        const month = `${now.getMonth() + 1}`.padStart(2, '0');
+        const country = job.country.name.replace(/\s+/g, '_');
+        const project = job.project.name.replace(/\s+/g, '_');
+
       
-  
-      const year = new Date().getFullYear();
-      const month = String(new Date().getMonth() + 1).padStart(2, '0');
-      const country = job.country.name.replace(/\s+/g, '_');
-      const project = job.project.name.replace(/\s+/g, '_');
+      const finalFolderPath = path.join(
+        __dirname,
+        '../../uploads/resumes',
+        year,
+        month,
+        country,
+        project
+      );
+
+        fs.mkdirSync(finalFolderPath, { recursive: true });
   
       const candidates: any[] = [];
   
       for (const file of files) {
-        const targetDir = path.join('uploads', 'resumes', String(year), month, country, project);
-        fs.mkdirSync(targetDir, { recursive: true });
   
-        const targetPath = path.join(targetDir, file.originalname);
+        const targetPath = path.join(finalFolderPath, file.originalname);
         fs.renameSync(file.path, targetPath); // Move file from temp to final location
   
         // Send to Python microservice
