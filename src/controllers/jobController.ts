@@ -33,7 +33,10 @@ export const getAllJobs = async (req: Request, res: Response) => {
     const pageSize = parseInt(limit as string);
     const skip = (pageNumber - 1) * pageSize;
 
-    const whereClause: any = {};
+    const whereClause: any = {
+      isActive: true,
+      deletedAt: null,
+    };
 
     if (search) {
       whereClause.OR = [

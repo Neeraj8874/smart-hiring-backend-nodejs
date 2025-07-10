@@ -23,6 +23,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
 
     const whereClause: any = {
       isActive: true,
+      deletedAt: null,
     };
 
     if (search) {
