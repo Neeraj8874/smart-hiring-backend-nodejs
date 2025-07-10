@@ -103,14 +103,15 @@ export const updateJob = async (req: Request, res: Response) => {
   }
 };
 
-export const archiveJob = async (req: Request, res: Response) => {
+export const archiveJob = async (req: Request, res: Response): Promise<void> => {
   const jobId = req.params.id;
 
   try {
     const job = await prisma.job.findUnique({ where: { id: jobId } });
 
     if (!job) {
-      return errorResponse(res, {}, {}, 'Job not found', 404);
+      errorResponse(res, {}, {}, 'Job not found', 404);
+      return;
     }
 
     const newIsActive = !job.isActive;
