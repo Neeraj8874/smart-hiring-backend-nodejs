@@ -1,5 +1,5 @@
 import express from 'express';
-import { createJob, deleteJob, deleteJobDescription, getAllJobs, getJobById, updateJob, uploadJobDescriptions } from '../controllers/jobController';
+import { archiveJob, createJob, deleteJob, deleteJobDescription, getAllJobs, getJobById, updateJob, uploadJobDescriptions } from '../controllers/jobController';
 import { verifyToken } from '../middleware/authMiddleware';
 import { uploadJD } from '../middleware/multerMiddleware/multerJD';
 import { resumeUpload } from '../middleware/multerMiddleware/multerResume';
@@ -13,4 +13,6 @@ router.put('/update/:id', verifyToken, updateJob);
 router.delete('/delete/:id', verifyToken,  deleteJob);
 router.post('/:jobId/upload-jd', verifyToken, uploadJD.array('jd', 5), uploadJobDescriptions);
 router.post('/:jobId/delete-jd', verifyToken, deleteJobDescription);
+router.patch('/:jobId/archive', verifyToken, archiveJob);
+
 export default router;
