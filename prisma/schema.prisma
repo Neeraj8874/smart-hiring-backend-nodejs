@@ -73,6 +73,7 @@ model Job {
   jobTypeId      String
   projectId      String
   isActive       Boolean  @default(true)
+  isTestRequired Boolean  @default(true)
 
   jobRole        JobRole  @relation(fields: [jobRoleId], references: [id])
   country        Country  @relation(fields: [countryId], references: [id])
@@ -128,6 +129,7 @@ model Test {
 
 enum TestStatus {
   PENDING
+  LINK_SENT
   COMPLETED
 }
 

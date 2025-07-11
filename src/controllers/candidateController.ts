@@ -56,6 +56,13 @@ export const getAllCandidates = async (req: Request, res: Response) => {
               project: true,
             },
           },
+          tests: {
+            select: {
+              id: true,
+              status: true,
+              score: true
+            }
+          }
         },
       }),
       prisma.candidate.count({ where: whereClause }),

@@ -107,7 +107,7 @@ export const updateJob = async (req: Request, res: Response) => {
 };
 
 export const archiveJob = async (req: Request, res: Response): Promise<void> => {
-  const jobId = req.params.id;
+  const jobId = req.params.jobId;
 
   try {
     const job = await prisma.job.findUnique({ where: { id: jobId } });
