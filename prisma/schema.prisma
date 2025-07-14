@@ -118,7 +118,7 @@ model Test {
   candidateId String
   job        Job        @relation(fields: [jobId], references: [id])
   jobId      String
-  status     TestStatus @default(PENDING)
+  status     TestStatus @default(TEST_LINK_PENDING)
   score      Float?
   testLink   String     @unique
   isActive   Boolean    @default(true)
@@ -128,9 +128,9 @@ model Test {
 }
 
 enum TestStatus {
-  PENDING
-  LINK_SENT
-  COMPLETED
+  TEST_LINK_PENDING
+  TEST_LINK_SENT
+  TEST_COMPLETED
 }
 
 model Reminder {
