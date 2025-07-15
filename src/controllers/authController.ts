@@ -27,7 +27,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       const now = new Date();
       if (attempt.lockExpiresAt && attempt.lockExpiresAt > now) {
         const waitTime = Math.ceil((attempt.lockExpiresAt.getTime() - now.getTime()) / 60000);
-        errorResponse(res, {}, {}, `Account locked. Try again in ${waitTime} minute(s)`, 403);
+        errorResponse(res, {}, {}, `Account locked. Try again in ${waitTime} minute(s)`, 423);
         return;
       }
 
@@ -64,7 +64,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
           },
         });
 
-        errorResponse(res, {}, {}, 'Account locked due to too many failed login attempts. Try again later.', 403);
+        errorResponse(res, {}, {}, 'Account locked due to too many failed login attempts. Try again later.', 429);
         return
       }
 
