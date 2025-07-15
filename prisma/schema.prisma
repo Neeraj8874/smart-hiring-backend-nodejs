@@ -59,6 +59,7 @@ model Candidate {
   tests      Test[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+  deletedAt  DateTime?
 }
 
 model Job {
@@ -72,6 +73,7 @@ model Job {
   jobTypeId      String
   projectId      String
   isActive       Boolean  @default(true)
+  isTestRequired Boolean  @default(true)
 
   jobRole        JobRole  @relation(fields: [jobRoleId], references: [id])
   country        Country  @relation(fields: [countryId], references: [id])
@@ -79,6 +81,7 @@ model Job {
   project        Project  @relation(fields: [projectId], references: [id])
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
 }
 
 model JobRole {
@@ -115,7 +118,7 @@ model Test {
   candidateId String
   job        Job        @relation(fields: [jobId], references: [id])
   jobId      String
-  status     TestStatus @default(PENDING)
+  status     TestStatus @default(TEST_LINK_PENDING)
   score      Float?
   testLink   String     @unique
   isActive   Boolean    @default(true)
@@ -125,8 +128,9 @@ model Test {
 }
 
 enum TestStatus {
-  PENDING
-  COMPLETED
+  TEST_LINK_PENDING
+  TEST_LINK_SENT
+  TEST_COMPLETED
 }
 
 model Reminder {

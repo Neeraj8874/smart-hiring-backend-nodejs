@@ -33,7 +33,10 @@ export const getAllJobs = async (req: Request, res: Response) => {
     const pageSize = parseInt(limit as string);
     const skip = (pageNumber - 1) * pageSize;
 
-    const whereClause: any = {};
+    const whereClause: any = {
+      isActive: true,
+      deletedAt: null,
+    };
 
     if (search) {
       whereClause.OR = [
@@ -100,6 +103,65 @@ export const updateJob = async (req: Request, res: Response) => {
     successResponse(res, job, {}, 'Job updated', 200);
   } catch (error) {
     errorResponse(res, {}, error, 'Failed to update job', 500);
+  }
+};
+
+export const archiveJob = async (req: Request, res: Response): Promise<void> => {
+  const jobId = req.params.jobId;
+
+  try {
+    const job = await prisma.job.findUnique({ where: { id: jobId } });
+
+    if (!job) {
+      errorResponse(res, {}, {}, 'Job not found', 404);
+      return;
+    }
+
+    const newIsActive = !job.isActive;
+
+    const updatedJob = await prisma.$transaction(async (tx) => {
+      const updatedJob = await tx.job.update({
+        where: { id: jobId },
+        data: { isActive: newIsActive },
+      });
+
+      const candidates = await tx.candidate.updateMany({
+        where: { jobId },
+        data: { isActive: newIsActive },
+      });
+
+      
+      const candidateIds = await tx.candidate.findMany({
+        where: { jobId },
+        select: { id: true }
+      });
+
+      const candidateIdList = candidateIds.map(c => c.id);
+
+      const tests = await tx.test.updateMany({
+        where: { candidateId: { in: candidateIdList } },
+        data: { isActive: newIsActive },
+      });
+
+      const testIds = await tx.test.findMany({
+        where: { candidateId: { in: candidateIdList } },
+        select: { id: true }
+      });
+
+      const testIdList = testIds.map(t => t.id);
+
+      const reminders = await tx.reminder.updateMany({
+        where: { testId: { in: testIdList } },
+        data: { isActive: newIsActive },
+      });
+
+      return updatedJob;
+    });
+
+    successResponse(res, updatedJob, {}, `Job ${newIsActive ? 'activated' : 'deactivated'} successfully`, 200);
+  } catch (error) {
+    console.error('Error updating job isActive:', error);
+    errorResponse(res, {}, error, 'Failed to toggle job active status', 500);
   }
 };
 
