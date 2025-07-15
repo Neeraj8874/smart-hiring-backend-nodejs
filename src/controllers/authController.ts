@@ -113,7 +113,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
-export const createUser = async (req: Request, res: Response): Promise<void> => {
+export const signup = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name, email, password, role = 'TA' } = req.body;
 
@@ -173,15 +173,6 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
   }
 };
 
-export const getRoles = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const roles = await prisma.role.findMany()
-    successResponse(res, { roles }, {}, 'Roles Fetched!', 200)
-  } catch (err) {
-    errorResponse(res, {}, err, 'Internal Server Error!', 500);
-  }
-}
-
 export const getUserDetails = async (req: Request, res: Response): Promise<void> => {
   const id = req?.user?.id
 
@@ -204,33 +195,3 @@ export const getUserDetails = async (req: Request, res: Response): Promise<void>
     errorResponse(res, {}, err, 'Internal Server Error!', 500)
   }
 }
-
-export const resetUserPassword = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { id } = req.params;
-    const { newPassword } = req.body;
-
-    if (!newPassword || !isValidPassword(newPassword)) {
-      errorResponse(res, {}, {}, 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.', 400);
-      return;
-    }
-
-    const user = await prisma.user.findUnique({ where: { id } });
-
-    if (!user) {
-      errorResponse(res, {}, {}, 'User not found', 404);
-    }
-
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    await prisma.user.update({
-      where: { id },
-      data: { password: hashedPassword },
-    });
-
-    successResponse(res, {}, {}, 'Password Reset Successfully!', 200);
-  } catch (err) {
-    console.error(err);
-    errorResponse(res, {}, err, 'Failed to reset password', 500);
-  }
-};
