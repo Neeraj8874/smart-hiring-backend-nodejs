@@ -38,7 +38,7 @@ export const verifyToken = async(
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET!) as JwtPayload;
     if (!decoded.id) {
-      errorResponse(res, {}, {}, 'Invalid Token Payload!', 403);
+      errorResponse(res, {}, {}, 'Invalid Token Payload!', 498);
       return;
     }
 
@@ -54,7 +54,7 @@ export const verifyToken = async(
     req.user = decoded;
     next();
   } catch (err) {
-    errorResponse(res, {}, {}, 'Invalid Token!', 403)
+    errorResponse(res, {}, {}, 'Invalid Token!', 498)
     // res.status(403).json({ message: 'Invalid token' });
   }
 };
