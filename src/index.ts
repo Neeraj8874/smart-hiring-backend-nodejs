@@ -6,7 +6,7 @@ import jobRoutes from './routes/jobRoutes';
 import jobMetaRoutes from './routes/jobMetaRoutes';
 import candidateRoutes from './routes/candidateRoutes';
 import path from 'path';
-import userRoutes from './routes/userRoutes';
+import adminRoutes from './routes/adminRoutes';
 
 dotenv.config();
 const app = express();
@@ -19,7 +19,7 @@ app.use('/api/jobs', jobRoutes);
 app.use('/api/jobs/meta', jobMetaRoutes);
 app.use('/api/resumes', resumeRoutes);
 app.use('/api/candidates', candidateRoutes);
-app.use('/api/users', userRoutes);
+app.use('/api/admin', adminRoutes);
 
 const PORT = process.env.PORT || 8080;
 app.listen(PORT, () => {
