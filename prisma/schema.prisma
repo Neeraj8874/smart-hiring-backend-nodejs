@@ -38,7 +38,7 @@ model UserLoginAttempt {
   isLocked       Boolean   @map("is_locked") @default(false)
   lockExpiresAt  DateTime? @map("lock_expires_at")
   lastFailedAt   DateTime? @map("last_failed_at")
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade, name: "UserLoginAttemptUser")
   createdAt      DateTime            @map("created_at") @default(now())
   updatedAt      DateTime            @map("updated_at") @updatedAt
 
@@ -86,9 +86,9 @@ model Candidate {
 
 model Job {
   id             String      @id @default(uuid())
-  description    String
-  descriptionUrl String[]   @map("description_url")
-  jobSummary     String     @map("job_summary")
+  description    String?
+  descriptionUrl String?   @map("description_url")
+  jobSummary     String?     @map("job_summary")
   jobRoleId      String     @map("job_role_id")
   countryId      String     @map("country_id")
   jobTypeId      String     @map("job_type_id")
@@ -184,6 +184,7 @@ model Skill {
   createdAt       DateTime       @map("created_at")    @default(now())
   updatedAt       DateTime       @map("updated_at")    @updatedAt
 
+  @@map("skills")
 }
 
 enum SkillType {

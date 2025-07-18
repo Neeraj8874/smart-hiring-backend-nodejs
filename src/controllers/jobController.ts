@@ -3,6 +3,8 @@ import { prisma } from '../config/db';
 import { successResponse, errorResponse } from '../utils/response';
 import path from 'path';
 import fs from 'fs';
+import { JOB_MESSAGES } from '../constants/messages';
+import { HTTP_STATUS } from '../constants/statusCodes';
 
 // CREATE
 export const createJob = async (req: Request, res: Response) => {
@@ -11,10 +13,10 @@ export const createJob = async (req: Request, res: Response) => {
       data: req.body,
       include: { jobRole: true, country: true, jobType: true, project: true }
     });
-    successResponse(res, job, {}, 'Job created successfully', 201);
+    successResponse(res, job, {}, JOB_MESSAGES.JOB_CREATED, HTTP_STATUS.OK);
   } catch (error) {
-    console.log(error)
-    errorResponse(res, {}, error, 'Failed to create job', 500);
+    console.error(error)
+    errorResponse(res, {}, error, 'Failed to create job', HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -106,64 +108,64 @@ export const updateJob = async (req: Request, res: Response) => {
   }
 };
 
-export const archiveJob = async (req: Request, res: Response): Promise<void> => {
-  const jobId = req.params.jobId;
+// export const archiveJob = async (req: Request, res: Response): Promise<void> => {
+//   const jobId = req.params.jobId;
 
-  try {
-    const job = await prisma.job.findUnique({ where: { id: jobId } });
+//   try {
+//     const job = await prisma.job.findUnique({ where: { id: jobId } });
 
-    if (!job) {
-      errorResponse(res, {}, {}, 'Job not found', 404);
-      return;
-    }
+//     if (!job) {
+//       errorResponse(res, {}, {}, 'Job not found', 404);
+//       return;
+//     }
 
-    const newIsActive = !job.isActive;
+//     const newIsActive = !job.isActive;
 
-    const updatedJob = await prisma.$transaction(async (tx) => {
-      const updatedJob = await tx.job.update({
-        where: { id: jobId },
-        data: { isActive: newIsActive },
-      });
+//     const updatedJob = await prisma.$transaction(async (tx) => {
+//       const updatedJob = await tx.job.update({
+//         where: { id: jobId },
+//         data: { isActive: newIsActive },
+//       });
 
-      const candidates = await tx.candidate.updateMany({
-        where: { jobId },
-        data: { isActive: newIsActive },
-      });
+//       const candidates = await tx.candidate.updateMany({
+//         where: { jobId },
+//         data: { isActive: newIsActive },
+//       });
 
       
-      const candidateIds = await tx.candidate.findMany({
-        where: { jobId },
-        select: { id: true }
-      });
+//       const candidateIds = await tx.candidate.findMany({
+//         where: { jobId },
+//         select: { id: true }
+//       });
 
-      const candidateIdList = candidateIds.map(c => c.id);
+//       const candidateIdList = candidateIds.map(c => c.id);
 
-      const tests = await tx.test.updateMany({
-        where: { candidateId: { in: candidateIdList } },
-        data: { isActive: newIsActive },
-      });
+//       const tests = await tx.test.updateMany({
+//         where: { candidateId: { in: candidateIdList } },
+//         data: { isActive: newIsActive },
+//       });
 
-      const testIds = await tx.test.findMany({
-        where: { candidateId: { in: candidateIdList } },
-        select: { id: true }
-      });
+//       const testIds = await tx.test.findMany({
+//         where: { candidateId: { in: candidateIdList } },
+//         select: { id: true }
+//       });
 
-      const testIdList = testIds.map(t => t.id);
+//       const testIdList = testIds.map(t => t.id);
 
-      const reminders = await tx.reminder.updateMany({
-        where: { testId: { in: testIdList } },
-        data: { isActive: newIsActive },
-      });
+//       const reminders = await tx.reminder.updateMany({
+//         where: { testId: { in: testIdList } },
+//         data: { isActive: newIsActive },
+//       });
 
-      return updatedJob;
-    });
+//       return updatedJob;
+//     });
 
-    successResponse(res, updatedJob, {}, `Job ${newIsActive ? 'activated' : 'deactivated'} successfully`, 200);
-  } catch (error) {
-    console.error('Error updating job isActive:', error);
-    errorResponse(res, {}, error, 'Failed to toggle job active status', 500);
-  }
-};
+//     successResponse(res, updatedJob, {}, `Job ${newIsActive ? 'activated' : 'deactivated'} successfully`, 200);
+//   } catch (error) {
+//     console.error('Error updating job isActive:', error);
+//     errorResponse(res, {}, error, 'Failed to toggle job active status', 500);
+//   }
+// };
 
 // DELETE
 export const deleteJob = async (req: Request, res: Response) => {
