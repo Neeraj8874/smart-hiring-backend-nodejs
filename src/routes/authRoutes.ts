@@ -1,14 +1,14 @@
 import express from 'express';
 import { verifyToken, isSuperAdmin } from '../middleware/authMiddleware';
-import { createUser, getRoles, getUserDetails, login, resetUserPassword } from '../controllers/authController';
+import { forgotPassword, getUserDetails, login, resetPassword, signup } from '../controllers/authController';
 
 const router = express.Router();
 
 router.post('/login', login);
-router.post('/signup', createUser);
-router.post('/user/create', verifyToken, isSuperAdmin, createUser);
-router.patch('/user/:id/reset-password', verifyToken, isSuperAdmin, resetUserPassword);
-router.get('/roles', getRoles);
+router.post('/signup', signup);
 router.get('/user/details', verifyToken, getUserDetails);
+router.post('/forgot-password', forgotPassword)
+router.post('/reset-password', resetPassword)
+
 
 export default router;

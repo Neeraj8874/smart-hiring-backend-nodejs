@@ -1,33 +1,42 @@
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { prisma } from '../config/db'; // Adjust based on your setup
 import { errorResponse, successResponse } from '../utils/response';
 import { isValidEmail, isValidPassword } from '../utils/validators';
+import { HTTP_STATUS } from '../constants/statusCodes';
+import { AUTH_MESSAGES } from '../constants/messages';
+import { error } from 'console';
 
+// Login
 export const login = async (req: Request, res: Response): Promise<void> => {
   const { email, password } = req.body;
 
   try {
+    // Validate Email ID
     if (!email || !isValidEmail(email)) {
-      errorResponse(res, {}, {}, 'Invalid email address', 400);
+      errorResponse(res, AUTH_MESSAGES.INVALID_EMAIL_ID, HTTP_STATUS.BAD_REQUEST);
       return;
     }
 
+    // Fetch User if already exist
     const user = await prisma.user.findUnique({ where: { email }, include: { loginAttempt: true } });
 
+    // Return 404 if user does not exist
     if (!user) {
-      errorResponse(res, {}, {}, 'User not found', 404);
+      errorResponse(res, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
       return;
     }
 
+    // Lock account if user attempts wrong password multiple times
     const attempt = user.loginAttempt;
 
     if (attempt?.isLocked) {
       const now = new Date();
       if (attempt.lockExpiresAt && attempt.lockExpiresAt > now) {
         const waitTime = Math.ceil((attempt.lockExpiresAt.getTime() - now.getTime()) / 60000);
-        errorResponse(res, {}, {}, `Account locked. Try again in ${waitTime} minute(s)`, 403);
+        errorResponse(res, `Account locked. Try again in ${waitTime} minute(s)`, 403);
         return;
       }
 
@@ -42,6 +51,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       });
     }
 
+    // Validate Password
     const isValid = await bcrypt.compare(password, user.password);
     if (!isValid) {
       const newAttempts = (attempt?.failedAttempts || 0) + 1;
@@ -64,7 +74,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
           },
         });
 
-        errorResponse(res, {}, {}, 'Account locked due to too many failed login attempts. Try again later.', 403);
+        errorResponse(res, 'Account locked due to too many failed login attempts. Try again later.', 403);
         return
       }
 
@@ -108,15 +118,16 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     successResponse(res, { token }, {}, 'Login Successfully!', 200)
     // res.status(200).json({ token });
   } catch (error) {
-    console.error('Login error:', error);
     errorResponse(res, {}, error, 'Internal Server Error!', 500);
   }
 };
 
-export const createUser = async (req: Request, res: Response): Promise<void> => {
+// Signup
+export const signup = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name, email, password, role = 'TA' } = req.body;
 
+    // Validate Email ID
     if (!email || !isValidEmail(email)) {
       errorResponse(res, {}, {}, 'Invalid email address', 400);
       return;
@@ -129,6 +140,7 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
+    // Validate Password
     if (!password || !isValidPassword(password)) {
       errorResponse(res, {}, {}, 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.', 400);
       return;
@@ -173,15 +185,7 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
   }
 };
 
-export const getRoles = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const roles = await prisma.role.findMany()
-    successResponse(res, { roles }, {}, 'Roles Fetched!', 200)
-  } catch (err) {
-    errorResponse(res, {}, err, 'Internal Server Error!', 500);
-  }
-}
-
+// Get User Details
 export const getUserDetails = async (req: Request, res: Response): Promise<void> => {
   const id = req?.user?.id
 
@@ -205,32 +209,93 @@ export const getUserDetails = async (req: Request, res: Response): Promise<void>
   }
 }
 
-export const resetUserPassword = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { id } = req.params;
-    const { newPassword } = req.body;
+// Forgot Password
+export const forgotPassword = async (req: Request, res: Response) => {
+    const { email } = req.body;
 
-    if (!newPassword || !isValidPassword(newPassword)) {
-      errorResponse(res, {}, {}, 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.', 400);
-      return;
+    try {
+        if (!email) {
+            errorResponse(res, {}, {}, 'Email is Required!', 400)
+            return
+        }
+      
+        const user = await prisma.user.findUnique({ where: { email } });
+    
+        console.log("user", user, email)
+      
+        // Show generic message regardless
+        if (!user) {
+            successResponse(res, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND)
+            return;
+        }
+      
+        // Generate secure token
+        const token = crypto.randomBytes(32).toString('hex');
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+      
+        // Delete existing tokens
+        await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
+      
+        await prisma.passwordResetToken.create({
+          data: {
+            userId: user.id,
+            token,
+            expiresAt,
+          },
+        });
+      
+        const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${token}`;
+      
+        // await sendResetEmail(user.email, resetLink);
+        console.log("email Reset link", resetLink)
+    
+        successResponse(res, {}, {}, 'If the email is registered, a password reset link has been sent.', HTTP_STATUS.OK)
+        return
+    } catch (err) {
+        errorResponse(res, {}, err, 'Internal Server Error!', HTTP_STATUS.INTERNAL_SERVER_ERROR)
+    }
+  };
+
+
+  // Reset Password
+  export const resetPassword = async (req: Request, res: Response) => {
+    const { token, newPassword } = req.body;
+
+    try {
+        // Request payload validation
+    if (!token || !newPassword) {
+        errorResponse(res, {}, {}, 'Invalid input', 400)
+        return
+    }
+  
+    // Token Record
+    const tokenRecord = await prisma.passwordResetToken.findUnique({ where: { token } });
+  
+    // Check if token record exist or not
+    if (!tokenRecord || tokenRecord.expiresAt < new Date()) {
+       errorResponse(res, {}, {}, 'Reset link is invalid or has expired.', 400)
+       return;
     }
 
-    const user = await prisma.user.findUnique({ where: { id } });
+     // Validate Password
+     if (!newPassword || !isValidPassword(newPassword)) {
+        errorResponse(res, {}, {}, 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.', 400);
+        return;
+      }
 
-    if (!user) {
-      errorResponse(res, {}, {}, 'User not found', 404);
+        // Hash password using bcrypt
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+    
+        await prisma.user.update({
+        where: { id: tokenRecord.userId },
+        data: { password: hashedPassword },
+        });
+    
+        await prisma.passwordResetToken.delete({ where: { token } });
+    
+        successResponse(res, {}, {}, 'Password reset successfully', HTTP_STATUS.OK)
+        return;
+    } catch (err) {
+        errorResponse(res, {}, err, 'Internal Server Error!', HTTP_STATUS.INTERNAL_SERVER_ERROR)
     }
-
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    await prisma.user.update({
-      where: { id },
-      data: { password: hashedPassword },
-    });
-
-    successResponse(res, {}, {}, 'Password Reset Successfully!', 200);
-  } catch (err) {
-    console.error(err);
-    errorResponse(res, {}, err, 'Failed to reset password', 500);
-  }
-};
+  };
