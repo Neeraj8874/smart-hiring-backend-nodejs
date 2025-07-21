@@ -38,7 +38,7 @@ model UserLoginAttempt {
   isLocked       Boolean   @map("is_locked") @default(false)
   lockExpiresAt  DateTime? @map("lock_expires_at")
   lastFailedAt   DateTime? @map("last_failed_at")
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade, name: "UserLoginAttemptUser")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt      DateTime            @map("created_at") @default(now())
   updatedAt      DateTime            @map("updated_at") @updatedAt
 
@@ -99,6 +99,9 @@ model Job {
   workingConditionId String? @map("working_condition_id")
   candidateJobs     CandidateJob[]
   jobSkills         JobSkill[]
+  jobStatuses    JobStatus[]  // ← historical statuses
+  currentStatus  JobStatus?   @relation("CurrentJobStatus", fields: [currentStatusId], references: [id])
+  currentStatusId String?
 
   jobRole   JobRole   @relation(fields: [jobRoleId], references: [id])
   country   Country   @relation(fields: [countryId], references: [id])
@@ -111,6 +114,18 @@ model Job {
   deletedAt DateTime? @map("deleted_at")
 
   @@map("jobs")
+}
+
+model JobStatus {
+  id      String    @id  @default(uuid())
+  isActive   Boolean    @map("is_active")     @default(true)
+  status     JobStatusValue
+  job        Job             @relation(fields: [jobId], references: [id])
+  jobId      String
+  createdBy String  @map("created_by")
+  updatedBy String  @map("updated_by")
+  createdAt DateTime  @map("created_at")  @default(now())
+  updatedAt DateTime  @map("updated_at")  @updatedAt 
 }
 
 model CandidateJob {
@@ -264,8 +279,8 @@ model WorkingCondition {
   @@map("working_conditions")
 }
 
-enum TestStatus {
-  TEST_LINK_PENDING
-  TEST_LINK_SENT
-  TEST_COMPLETED
+enum JobStatusValue {
+  DRAFT
+  PUBLISHED
+  CLOSED
 }

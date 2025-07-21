@@ -56,7 +56,17 @@ async function main() {
     });
   }
 
-  console.log('✅ Seeded metadata tables with UUIDs');
+  // Roles
+  const roles = ['TA', 'TA_ADMIN', 'HIRING_MANAGER', 'SUPER_ADMIN', 'EXECUTIVE'];
+  for (const role of roles) {
+    await prisma.role.upsert({
+      where: { name: role as any },
+      update: {},
+      create: { name: role as any },
+    });
+  }
+
+  console.log('✅ Seeded data updated');
 }
 
 main()
