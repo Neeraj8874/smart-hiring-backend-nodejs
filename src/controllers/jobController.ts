@@ -5,15 +5,82 @@ import path from 'path';
 import fs from 'fs';
 import { JOB_MESSAGES } from '../constants/messages';
 import { HTTP_STATUS } from '../constants/statusCodes';
+import { JobStatus } from '../constants/enums';
 
 // CREATE
 export const createJob = async (req: Request, res: Response) => {
+  
+  const { jobRoleId, jobTypeId, projectId, countryId, isTestRequired } = req.body;
+
+  if (!jobRoleId || !jobTypeId || !projectId || !countryId || typeof isTestRequired !== 'boolean') {
+    errorResponse(res, {}, {}, 'Missing Required Fields', HTTP_STATUS.BAD_REQUEST)
+    return;
+  }
+
   try {
+
+    // Validate foreign keys exist
+    const [jobRole, jobType, project, country] = await Promise.all([
+      prisma.jobRole.findUnique({ where: { id: jobRoleId } }),
+      prisma.jobType.findUnique({ where: { id: jobTypeId } }),
+      prisma.project.findUnique({ where: { id: projectId } }),
+      prisma.country.findUnique({ where: { id: countryId } }),
+    ]);
+
+    if (!jobRole) {
+      errorResponse(res, {}, {}, 'Invalid jobRoleId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+    if (!jobType) {
+      errorResponse(res, {}, {}, 'Invalid jobTypeId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    } 
+    if (!project) {
+      errorResponse(res, {}, {}, 'Invalid projectId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    } 
+    if (!country) {
+      errorResponse(res, {}, {}, 'Invalid countryId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    } 
+
+
+    // Step 1: Create the job
     const job = await prisma.job.create({
-      data: req.body,
-      include: { jobRole: true, country: true, jobType: true, project: true }
+      data: {
+        jobRoleId,
+        jobTypeId,
+        projectId,
+        countryId,
+        isTestRequired,
+        isActive: true,
+      },
     });
-    successResponse(res, job, {}, JOB_MESSAGES.JOB_CREATED, HTTP_STATUS.OK);
+
+     // Step 2: Create JobStatus entry with "SaveAsDraft"
+     const jobStatus = await prisma.jobStatus.create({
+      data: {
+        name: JobStatus.Draft,
+        jobId: job.id,
+      },
+    });
+
+    // Step 3: Update job with currentStatusId
+    const jobUpdates = await prisma.job.update({
+      where: { id: job.id },
+      data: {
+        currentStatusId: jobStatus.id,
+      },
+      include: {
+        jobRole: true,
+        country: true,
+        jobType: true,
+        project: true,
+        currentStatus: true,
+      },
+    });
+
+    successResponse(res, jobUpdates, {}, JOB_MESSAGES.JOB_CREATED, HTTP_STATUS.OK);
   } catch (error) {
     console.error(error)
     errorResponse(res, {}, error, 'Failed to create job', HTTP_STATUS.INTERNAL_SERVER_ERROR);
