@@ -1,11 +1,11 @@
-type JobStatus = {
-    Draft: string,
-    Open: string,
-    Closed: string
-}
+export type JobStatus = {
+  DRAFT: 'DRAFT';
+  OPEN: 'OPEN';
+  CLOSED: 'CLOSED';
+};
 
 export const JobStatus: JobStatus = {
-    Draft: "Draft",
-    Open: "Open",
-    Closed: "Closed"
-}
+  DRAFT: 'DRAFT',
+  OPEN: 'OPEN',
+  CLOSED: 'CLOSED',
+};

@@ -7,6 +7,7 @@ import { JOB_MESSAGES } from '../constants/messages';
 import { HTTP_STATUS } from '../constants/statusCodes';
 import { JobStatus } from '../constants/enums';
 
+
 // CREATE
 export const createJob = async (req: Request, res: Response) => {
   
@@ -18,6 +19,8 @@ export const createJob = async (req: Request, res: Response) => {
   }
 
   try {
+
+    const userId = req.user?.id
 
     // Validate foreign keys exist
     const [jobRole, jobType, project, country] = await Promise.all([
@@ -57,11 +60,13 @@ export const createJob = async (req: Request, res: Response) => {
       },
     });
 
-     // Step 2: Create JobStatus entry with "SaveAsDraft"
+     // Step 2: Create JobStatus entry with "Draft"
      const jobStatus = await prisma.jobStatus.create({
       data: {
-        name: JobStatus.Draft,
+        status: JobStatus.DRAFT,
         jobId: job.id,
+        createdById: userId,
+        updatedById: userId,
       },
     });
 
@@ -96,51 +101,108 @@ export const getAllJobs = async (req: Request, res: Response) => {
       search = '',
       sortBy = 'createdAt',
       order = 'desc',
+      jobRoleId,
+      jobTypeId,
+      projectId,
+      countryId,
+      status, // JobStatusValue: DRAFT | OPEN | CLOSED
     } = req.query;
 
-    const pageNumber = parseInt(page as string);
-    const pageSize = parseInt(limit as string);
+    const pageNumber = parseInt(page as string, 10);
+    const pageSize = parseInt(limit as string, 10);
     const skip = (pageNumber - 1) * pageSize;
 
+    // Base where clause
     const whereClause: any = {
       isActive: true,
       deletedAt: null,
     };
 
+    // Optional filters
+    if (jobRoleId) whereClause.jobRoleId = jobRoleId;
+    if (jobTypeId) whereClause.jobTypeId = jobTypeId;
+    if (projectId) whereClause.projectId = projectId;
+    if (countryId) whereClause.countryId = countryId;
+
+    // Search logic
     if (search) {
       whereClause.OR = [
         { description: { contains: search as string, mode: 'insensitive' } },
-        { title: { contains: search as string, mode: 'insensitive' } }, // add this if your model has title
+        { jobSummary: { contains: search as string, mode: 'insensitive' } },
+        {
+          jobRole: {
+            title: { contains: search as string, mode: 'insensitive' },
+          },
+        },
+        {
+          project: {
+            name: { contains: search as string, mode: 'insensitive' },
+          },
+        },
       ];
     }
+
+    // If status is provided, filter by currentStatus.status
+    const includeClause: any = {
+      jobRole: true,
+      jobType: true,
+      country: true,
+      project: true,
+      currentStatus: true,
+    };
 
     const [jobs, total] = await Promise.all([
       prisma.job.findMany({
         skip,
         take: pageSize,
-        orderBy: {
-          [sortBy as string]: order as 'asc' | 'desc',
+        where: {
+          ...whereClause,
+          ...(status
+            ? {
+                currentStatus: {
+                  status: status as JobStatus,
+                },
+              }
+            : {}),
         },
-        where: whereClause,
-        include: {
-          jobRole: true,
-          country: true,
-          jobType: true,
-          project: true,
+        orderBy: {
+          [sortBy as string]: order === 'asc' ? 'asc' : 'desc',
+        },
+        include: includeClause,
+      }),
+
+      prisma.job.count({
+        where: {
+          ...whereClause,
+          ...(status
+            ? {
+                currentStatus: {
+                  status: status as JobStatus,
+                },
+              }
+            : {}),
         },
       }),
-      prisma.job.count({ where: whereClause }),
     ]);
 
-    successResponse(res, {
-      page: pageNumber,
-      totalPages: Math.ceil(total / pageSize),
-      totalItems: total,
-      jobs,
-    }, {}, 'Jobs fetched', 200);
+    successResponse(
+      res,
+      {
+        page: pageNumber,
+        limit: pageSize,
+        totalPages: Math.ceil(total / pageSize),
+        totalItems: total,
+        jobs,
+      },
+      {},
+      'Jobs fetched successfully',
+      200
+    );
+    return;
   } catch (error) {
     console.error('Error fetching jobs:', error);
-    errorResponse(res, error, 'Failed to fetch jobs');
+     errorResponse(res, {}, error, 'Failed to fetch jobs', 500);
+     return
   }
 };
 
