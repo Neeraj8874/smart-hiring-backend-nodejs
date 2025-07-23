@@ -220,12 +220,10 @@ export const forgotPassword = async (req: Request, res: Response) => {
         }
       
         const user = await prisma.user.findUnique({ where: { email } });
-    
-        console.log("user", user, email)
       
         // Show generic message regardless
         if (!user) {
-            successResponse(res, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND)
+            errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND)
             return;
         }
       
