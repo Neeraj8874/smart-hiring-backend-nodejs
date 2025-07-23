@@ -7,9 +7,12 @@ import jobMetaRoutes from './routes/jobMetaRoutes';
 import candidateRoutes from './routes/candidateRoutes';
 import path from 'path';
 import adminRoutes from './routes/adminRoutes';
+import cors from 'cors';
 
 dotenv.config();
 const app = express();
+
+app.use(cors());
 
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
