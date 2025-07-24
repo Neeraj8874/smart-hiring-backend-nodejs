@@ -4,6 +4,8 @@ import {
   jobTypeController,
   countryController,
   projectController,
+  employmentTypeController,
+  workingConditionController,
 } from '../controllers/jobMetaController';
 import { verifyToken } from '../middleware/authMiddleware';
 
@@ -27,5 +29,7 @@ defineRoutes('job-roles', jobRoleController);
 defineRoutes('job-types', jobTypeController);
 defineRoutes('countries', countryController);
 defineRoutes('projects', projectController);
+defineRoutes('employment-types', employmentTypeController);
+defineRoutes('working-conditions', workingConditionController);
 
 export default router;

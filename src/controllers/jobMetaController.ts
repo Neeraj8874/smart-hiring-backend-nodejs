@@ -49,3 +49,5 @@ export const jobRoleController = createMetaHandlers('jobRole');
 export const jobTypeController = createMetaHandlers('jobType');
 export const countryController = createMetaHandlers('country');
 export const projectController = createMetaHandlers('project');
+export const employmentTypeController = createMetaHandlers('employmentType');
+export const workingConditionController = createMetaHandlers('workingCondition');
