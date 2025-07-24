@@ -25,7 +25,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     // Return 404 if user does not exist
     if (!user) {
-      errorResponse(res, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
       return;
     }
 
@@ -74,7 +74,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
           },
         });
 
-        errorResponse(res, 'Account locked due to too many failed login attempts. Try again later.', 403);
+        errorResponse(res, {}, {}, 'Account locked due to too many failed login attempts. Try again later.', 403);
         return
       }
 
