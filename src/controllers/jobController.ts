@@ -225,15 +225,114 @@ export const getJobById = async (req: Request, res: Response) => {
 
 // UPDATE
 export const updateJob = async (req: Request, res: Response) => {
+  const { jobId } = req.params;
+  const {
+    skills,
+    description,
+    descriptionUrl,
+    jobSummary,
+    employmentTypeId,
+    workingConditionId,
+  } = req.body;
+
+  if (!jobId) {
+     errorResponse(res, {}, {}, 'Job ID is required', 400);
+     return
+  }
+
   try {
-    const job = await prisma.job.update({
-      where: { id: parseInt(req.params.id) },
-      data: req.body,
-      include: { jobRole: true, country: true, jobType: true, project: true }
+    const job = await prisma.job.findUnique({ where: { id: jobId } });
+    if (!job) {
+       errorResponse(res, {}, {}, 'Job not found', 404);
+       return
+    }
+
+    // Validate Employment Type ID
+    if (employmentTypeId) {
+      const employmentTypeExists = await prisma.employmentType.findUnique({
+        where: { id: employmentTypeId },
+      });
+      if (!employmentTypeExists) {
+         errorResponse(res, {}, {}, 'Invalid employmentTypeId', 400);
+         return
+      }
+    }
+
+    // Validate Working Condition ID
+    if (workingConditionId) {
+      const workingConditionExists = await prisma.workingCondition.findUnique({
+        where: { id: workingConditionId },
+      });
+      if (!workingConditionExists) {
+         errorResponse(res, {}, {}, 'Invalid workingConditionId', 400);
+         return
+      }
+    }
+
+    // Validate Skills (if provided)
+    if (Array.isArray(skills) && skills.length > 0) {
+      const foundSkills = await prisma.skill.findMany({
+        where: { id: { in: skills } },
+        select: { id: true },
+      });
+
+      const foundSkillIds = foundSkills.map((s: any) => s.id);
+      const invalidSkillIds = skills.filter(id => !foundSkillIds.includes(id));
+
+      if (invalidSkillIds.length > 0) {
+         errorResponse(
+          res,
+          { invalidSkillIds },
+          {},
+          'One or more skill IDs are invalid',
+          400
+        );
+        return
+      }
+    }
+
+    // Prepare dynamic update payload
+    const updateData: any = {};
+    if (description !== undefined) updateData.description = description;
+    if (descriptionUrl !== undefined) updateData.descriptionUrl = descriptionUrl;
+    if (jobSummary !== undefined) updateData.jobSummary = jobSummary;
+    if (employmentTypeId !== undefined) updateData.employmentTypeId = employmentTypeId;
+    if (workingConditionId !== undefined) updateData.workingConditionId = workingConditionId;
+
+    // Update jobSkills if skills are provided
+    if (Array.isArray(skills)) {
+      await prisma.jobSkill.deleteMany({ where: { jobId } });
+
+      const skillsData = skills.map((skillId: string) => ({
+        jobId,
+        skillId,
+      }));
+
+      if (skillsData.length > 0) {
+        await prisma.jobSkill.createMany({ data: skillsData });
+      }
+    }
+
+    // Update job
+    const updatedJob = await prisma.job.update({
+      where: { id: jobId },
+      data: updateData,
+      include: {
+        jobSkills: true,
+        jobRole: true,
+        jobType: true,
+        country: true,
+        project: true,
+        currentStatus: true,
+      },
     });
-    successResponse(res, job, {}, 'Job updated', 200);
+
+     successResponse(res, updatedJob, {}, 'Job updated successfully', HTTP_STATUS.OK);
+     return
   } catch (error) {
-    errorResponse(res, {}, error, 'Failed to update job', 500);
+    console.error(error);
+     errorResponse(res, {}, error, 'Failed to update job', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+     return
   }
 };
 

@@ -264,6 +264,7 @@ model JobRole {
 model Country {
   id        String   @id @default(uuid())
   name      String   @unique
+  currency  String?
   isActive  Boolean  @default(true) @map("is_active")
   jobs      Job[]
   createdAt DateTime @default(now()) @map("created_at")
@@ -307,7 +308,7 @@ model EmploymentType {
 
 model WorkingCondition {
   id        String   @id @default(uuid())
-  name      String
+  name      String   @unique
   isActive  Boolean  @default(true) @map("is_active")
   jobs      Job[]
   createdAt DateTime @default(now()) @map("created_at")

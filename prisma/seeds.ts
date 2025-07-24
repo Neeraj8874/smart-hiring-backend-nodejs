@@ -18,17 +18,26 @@ async function main() {
   }
 
   // Countries
-  const countries = ['India', 'USA', 'Canada', 'Colombia', 'Serbia'];
-  for (const name of countries) {
-    await prisma.country.upsert({
-      where: { name },
-      update: {},
-      create: {
-        id: uuidv4(),
-        name,
-      },
-    });
-  }
+  const countries = [
+    { name: 'India', currency: 'INR' },
+    { name: 'USA', currency: 'USD' },
+    { name: 'Canada', currency: 'CAD' },
+    { name: 'Colombia', currency: 'COP' },
+    { name: 'Serbia', currency: 'RSD' },
+  ];
+    for (const country of countries) {
+      await prisma.country.upsert({
+        where: { name: country.name },
+        update: {
+          currency: country.currency, // <-- update currency if already exists
+        },
+        create: {
+          id: uuidv4(),
+          name: country.name,
+          currency: country.currency,
+        },
+      });
+    };
 
   // Job Types
   const jobTypes = ['Remote', 'Hybrid', 'OnSite'];
@@ -47,6 +56,32 @@ async function main() {
   const projects = ['Tonic', 'EZCorp', 'JCP'];
   for (const name of projects) {
     await prisma.project.upsert({
+      where: { name },
+      update: {},
+      create: {
+        id: uuidv4(),
+        name,
+      },
+    });
+  }
+
+  // Employment Type
+  const employmentType = ['Full-Time', 'Contract', 'Internship'];
+  for (const name of employmentType) {
+    await prisma.employmentType.upsert({
+      where: { name },
+      update: {},
+      create: {
+        id: uuidv4(),
+        name,
+      },
+    });
+  }
+
+  // Working Condition
+  const workingCondition = ['5-day Work Week', '4-day Work Week', 'Night Shift', 'Day Shift'];
+  for (const name of workingCondition) {
+    await prisma.workingCondition.upsert({
       where: { name },
       update: {},
       create: {
