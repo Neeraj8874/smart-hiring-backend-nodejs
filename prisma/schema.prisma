@@ -219,7 +219,8 @@ model JobSkill {
   skill     Skill      @relation(fields: [skillId], references: [id])
   skillId   String     @map("skill_id")
   type      SkillType // PRIMARY or SECONDARY
-  level     SkillLevel // BEGINNER, INTERMEDIATE, EXPERT
+  skillLevelId   String      @map("skill_level_id")
+  skillLevel     SkillLevel  @relation(fields: [skillLevelId], references: [id])
   isActive  Boolean    @default(true) @map("is_active")
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
@@ -238,16 +239,22 @@ model Skill {
   @@map("skills")
 }
 
+model SkillLevel {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  minExp Float?   @map("min_exp")  // in years
+  maxExp Float?   @map("max_exp")  // in years
+  jobSkills JobSkill[]
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  @@map("skill_levels")
+}
+
 enum SkillType {
   PRIMARY
   SECONDARY
-}
-
-enum SkillLevel {
-  BEGINNER
-  INTERMEDIATE
-  ASSOCIATE
-  EXPERT
 }
 
 model JobRole {
