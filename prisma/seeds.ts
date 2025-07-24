@@ -1,0 +1,112 @@
+import { PrismaClient } from '@prisma/client';
+import { v4 as uuidv4 } from 'uuid';
+
+const prisma = new PrismaClient();
+
+async function main() {
+  // Job Roles
+  const jobRoles = ['Software Developer', 'Senior Software Developer', 'Engineering Manager'];
+  for (const title of jobRoles) {
+    await prisma.jobRole.upsert({
+      where: { title },
+      update: {},
+      create: {
+        id: uuidv4(),
+        title,
+      },
+    });
+  }
+
+  // Countries
+  const countries = [
+    { name: 'India', currency: 'INR' },
+    { name: 'USA', currency: 'USD' },
+    { name: 'Canada', currency: 'CAD' },
+    { name: 'Colombia', currency: 'COP' },
+    { name: 'Serbia', currency: 'RSD' },
+  ];
+    for (const country of countries) {
+      await prisma.country.upsert({
+        where: { name: country.name },
+        update: {
+          currency: country.currency, // <-- update currency if already exists
+        },
+        create: {
+          id: uuidv4(),
+          name: country.name,
+          currency: country.currency,
+        },
+      });
+    };
+
+  // Job Types
+  const jobTypes = ['Remote', 'Hybrid', 'OnSite'];
+  for (const type of jobTypes) {
+    await prisma.jobType.upsert({
+      where: { type },
+      update: {},
+      create: {
+        id: uuidv4(),
+        type,
+      },
+    });
+  }
+
+  // Projects
+  const projects = ['Tonic', 'EZCorp', 'JCP'];
+  for (const name of projects) {
+    await prisma.project.upsert({
+      where: { name },
+      update: {},
+      create: {
+        id: uuidv4(),
+        name,
+      },
+    });
+  }
+
+  // Employment Type
+  const employmentType = ['Full-Time', 'Contract', 'Internship'];
+  for (const name of employmentType) {
+    await prisma.employmentType.upsert({
+      where: { name },
+      update: {},
+      create: {
+        id: uuidv4(),
+        name,
+      },
+    });
+  }
+
+  // Working Condition
+  const workingCondition = ['5-day Work Week', '4-day Work Week', 'Night Shift', 'Day Shift'];
+  for (const name of workingCondition) {
+    await prisma.workingCondition.upsert({
+      where: { name },
+      update: {},
+      create: {
+        id: uuidv4(),
+        name,
+      },
+    });
+  }
+
+  // Roles
+  const roles = ['TA', 'TA_ADMIN', 'HIRING_MANAGER', 'SUPER_ADMIN', 'EXECUTIVE'];
+  for (const role of roles) {
+    await prisma.role.upsert({
+      where: { name: role as any },
+      update: {},
+      create: { name: role as any },
+    });
+  }
+
+  console.log('✅ Seeded data updated');
+}
+
+main()
+  .catch(e => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

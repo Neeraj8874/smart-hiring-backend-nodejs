@@ -3,18 +3,92 @@ import { prisma } from '../config/db';
 import { successResponse, errorResponse } from '../utils/response';
 import path from 'path';
 import fs from 'fs';
+import { JOB_MESSAGES } from '../constants/messages';
+import { HTTP_STATUS } from '../constants/statusCodes';
+import { JobStatus } from '../constants/enums';
+
 
 // CREATE
 export const createJob = async (req: Request, res: Response) => {
+  
+  const { jobRoleId, jobTypeId, projectId, countryId, isTestRequired } = req.body;
+
+  if (!jobRoleId || !jobTypeId || !projectId || !countryId || typeof isTestRequired !== 'boolean') {
+    errorResponse(res, {}, {}, 'Missing Required Fields', HTTP_STATUS.BAD_REQUEST)
+    return;
+  }
+
   try {
+
+    const userId = req.user?.id
+
+    // Validate foreign keys exist
+    const [jobRole, jobType, project, country] = await Promise.all([
+      prisma.jobRole.findUnique({ where: { id: jobRoleId } }),
+      prisma.jobType.findUnique({ where: { id: jobTypeId } }),
+      prisma.project.findUnique({ where: { id: projectId } }),
+      prisma.country.findUnique({ where: { id: countryId } }),
+    ]);
+
+    if (!jobRole) {
+      errorResponse(res, {}, {}, 'Invalid jobRoleId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+    if (!jobType) {
+      errorResponse(res, {}, {}, 'Invalid jobTypeId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    } 
+    if (!project) {
+      errorResponse(res, {}, {}, 'Invalid projectId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    } 
+    if (!country) {
+      errorResponse(res, {}, {}, 'Invalid countryId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    } 
+
+
+    // Step 1: Create the job
     const job = await prisma.job.create({
-      data: req.body,
-      include: { jobRole: true, country: true, jobType: true, project: true }
+      data: {
+        jobRoleId,
+        jobTypeId,
+        projectId,
+        countryId,
+        isTestRequired,
+        isActive: true,
+      },
     });
-    successResponse(res, job, {}, 'Job created successfully', 201);
+
+     // Step 2: Create JobStatus entry with "Draft"
+     const jobStatus = await prisma.jobStatus.create({
+      data: {
+        status: JobStatus.DRAFT,
+        jobId: job.id,
+        createdById: userId,
+        updatedById: userId,
+      },
+    });
+
+    // Step 3: Update job with currentStatusId
+    const jobUpdates = await prisma.job.update({
+      where: { id: job.id },
+      data: {
+        currentStatusId: jobStatus.id,
+      },
+      include: {
+        jobRole: true,
+        country: true,
+        jobType: true,
+        project: true,
+        currentStatus: true,
+      },
+    });
+
+    successResponse(res, jobUpdates, {}, JOB_MESSAGES.JOB_CREATED, HTTP_STATUS.OK);
   } catch (error) {
-    console.log(error)
-    errorResponse(res, {}, error, 'Failed to create job', 500);
+    console.error(error)
+    errorResponse(res, {}, error, 'Failed to create job', HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -27,51 +101,108 @@ export const getAllJobs = async (req: Request, res: Response) => {
       search = '',
       sortBy = 'createdAt',
       order = 'desc',
+      jobRoleId,
+      jobTypeId,
+      projectId,
+      countryId,
+      status, // JobStatusValue: DRAFT | OPEN | CLOSED
     } = req.query;
 
-    const pageNumber = parseInt(page as string);
-    const pageSize = parseInt(limit as string);
+    const pageNumber = parseInt(page as string, 10);
+    const pageSize = parseInt(limit as string, 10);
     const skip = (pageNumber - 1) * pageSize;
 
+    // Base where clause
     const whereClause: any = {
       isActive: true,
       deletedAt: null,
     };
 
+    // Optional filters
+    if (jobRoleId) whereClause.jobRoleId = jobRoleId;
+    if (jobTypeId) whereClause.jobTypeId = jobTypeId;
+    if (projectId) whereClause.projectId = projectId;
+    if (countryId) whereClause.countryId = countryId;
+
+    // Search logic
     if (search) {
       whereClause.OR = [
         { description: { contains: search as string, mode: 'insensitive' } },
-        { title: { contains: search as string, mode: 'insensitive' } }, // add this if your model has title
+        { jobSummary: { contains: search as string, mode: 'insensitive' } },
+        {
+          jobRole: {
+            title: { contains: search as string, mode: 'insensitive' },
+          },
+        },
+        {
+          project: {
+            name: { contains: search as string, mode: 'insensitive' },
+          },
+        },
       ];
     }
+
+    // If status is provided, filter by currentStatus.status
+    const includeClause: any = {
+      jobRole: true,
+      jobType: true,
+      country: true,
+      project: true,
+      currentStatus: true,
+    };
 
     const [jobs, total] = await Promise.all([
       prisma.job.findMany({
         skip,
         take: pageSize,
-        orderBy: {
-          [sortBy as string]: order as 'asc' | 'desc',
+        where: {
+          ...whereClause,
+          ...(status
+            ? {
+                currentStatus: {
+                  status: status as JobStatus,
+                },
+              }
+            : {}),
         },
-        where: whereClause,
-        include: {
-          jobRole: true,
-          country: true,
-          jobType: true,
-          project: true,
+        orderBy: {
+          [sortBy as string]: order === 'asc' ? 'asc' : 'desc',
+        },
+        include: includeClause,
+      }),
+
+      prisma.job.count({
+        where: {
+          ...whereClause,
+          ...(status
+            ? {
+                currentStatus: {
+                  status: status as JobStatus,
+                },
+              }
+            : {}),
         },
       }),
-      prisma.job.count({ where: whereClause }),
     ]);
 
-    successResponse(res, {
-      page: pageNumber,
-      totalPages: Math.ceil(total / pageSize),
-      totalItems: total,
-      jobs,
-    }, {}, 'Jobs fetched', 200);
+    successResponse(
+      res,
+      {
+        page: pageNumber,
+        limit: pageSize,
+        totalPages: Math.ceil(total / pageSize),
+        totalItems: total,
+        jobs,
+      },
+      {},
+      'Jobs fetched successfully',
+      200
+    );
+    return;
   } catch (error) {
     console.error('Error fetching jobs:', error);
-    errorResponse(res, error, 'Failed to fetch jobs');
+     errorResponse(res, {}, error, 'Failed to fetch jobs', 500);
+     return
   }
 };
 
@@ -94,76 +225,175 @@ export const getJobById = async (req: Request, res: Response) => {
 
 // UPDATE
 export const updateJob = async (req: Request, res: Response) => {
-  try {
-    const job = await prisma.job.update({
-      where: { id: parseInt(req.params.id) },
-      data: req.body,
-      include: { jobRole: true, country: true, jobType: true, project: true }
-    });
-    successResponse(res, job, {}, 'Job updated', 200);
-  } catch (error) {
-    errorResponse(res, {}, error, 'Failed to update job', 500);
-  }
-};
+  const { jobId } = req.params;
+  const {
+    skills,
+    description,
+    descriptionUrl,
+    jobSummary,
+    employmentTypeId,
+    workingConditionId,
+  } = req.body;
 
-export const archiveJob = async (req: Request, res: Response): Promise<void> => {
-  const jobId = req.params.jobId;
+  if (!jobId) {
+     errorResponse(res, {}, {}, 'Job ID is required', 400);
+     return
+  }
 
   try {
     const job = await prisma.job.findUnique({ where: { id: jobId } });
-
     if (!job) {
-      errorResponse(res, {}, {}, 'Job not found', 404);
-      return;
+       errorResponse(res, {}, {}, 'Job not found', 404);
+       return
     }
 
-    const newIsActive = !job.isActive;
+    // Validate Employment Type ID
+    if (employmentTypeId) {
+      const employmentTypeExists = await prisma.employmentType.findUnique({
+        where: { id: employmentTypeId },
+      });
+      if (!employmentTypeExists) {
+         errorResponse(res, {}, {}, 'Invalid employmentTypeId', 400);
+         return
+      }
+    }
 
-    const updatedJob = await prisma.$transaction(async (tx) => {
-      const updatedJob = await tx.job.update({
-        where: { id: jobId },
-        data: { isActive: newIsActive },
+    // Validate Working Condition ID
+    if (workingConditionId) {
+      const workingConditionExists = await prisma.workingCondition.findUnique({
+        where: { id: workingConditionId },
+      });
+      if (!workingConditionExists) {
+         errorResponse(res, {}, {}, 'Invalid workingConditionId', 400);
+         return
+      }
+    }
+
+    // Validate Skills (if provided)
+    if (Array.isArray(skills) && skills.length > 0) {
+      const foundSkills = await prisma.skill.findMany({
+        where: { id: { in: skills } },
+        select: { id: true },
       });
 
-      const candidates = await tx.candidate.updateMany({
-        where: { jobId },
-        data: { isActive: newIsActive },
-      });
+      const foundSkillIds = foundSkills.map((s: any) => s.id);
+      const invalidSkillIds = skills.filter(id => !foundSkillIds.includes(id));
 
-      
-      const candidateIds = await tx.candidate.findMany({
-        where: { jobId },
-        select: { id: true }
-      });
+      if (invalidSkillIds.length > 0) {
+         errorResponse(
+          res,
+          { invalidSkillIds },
+          {},
+          'One or more skill IDs are invalid',
+          400
+        );
+        return
+      }
+    }
 
-      const candidateIdList = candidateIds.map(c => c.id);
+    // Prepare dynamic update payload
+    const updateData: any = {};
+    if (description !== undefined) updateData.description = description;
+    if (descriptionUrl !== undefined) updateData.descriptionUrl = descriptionUrl;
+    if (jobSummary !== undefined) updateData.jobSummary = jobSummary;
+    if (employmentTypeId !== undefined) updateData.employmentTypeId = employmentTypeId;
+    if (workingConditionId !== undefined) updateData.workingConditionId = workingConditionId;
 
-      const tests = await tx.test.updateMany({
-        where: { candidateId: { in: candidateIdList } },
-        data: { isActive: newIsActive },
-      });
+    // Update jobSkills if skills are provided
+    if (Array.isArray(skills)) {
+      await prisma.jobSkill.deleteMany({ where: { jobId } });
 
-      const testIds = await tx.test.findMany({
-        where: { candidateId: { in: candidateIdList } },
-        select: { id: true }
-      });
+      const skillsData = skills.map((skillId: string) => ({
+        jobId,
+        skillId,
+      }));
 
-      const testIdList = testIds.map(t => t.id);
+      if (skillsData.length > 0) {
+        await prisma.jobSkill.createMany({ data: skillsData });
+      }
+    }
 
-      const reminders = await tx.reminder.updateMany({
-        where: { testId: { in: testIdList } },
-        data: { isActive: newIsActive },
-      });
-
-      return updatedJob;
+    // Update job
+    const updatedJob = await prisma.job.update({
+      where: { id: jobId },
+      data: updateData,
+      include: {
+        jobSkills: true,
+        jobRole: true,
+        jobType: true,
+        country: true,
+        project: true,
+        currentStatus: true,
+      },
     });
 
-    successResponse(res, updatedJob, {}, `Job ${newIsActive ? 'activated' : 'deactivated'} successfully`, 200);
+     successResponse(res, updatedJob, {}, 'Job updated successfully', HTTP_STATUS.OK);
+     return
   } catch (error) {
-    console.error('Error updating job isActive:', error);
-    errorResponse(res, {}, error, 'Failed to toggle job active status', 500);
+    console.error(error);
+     errorResponse(res, {}, error, 'Failed to update job', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+     return
   }
 };
+
+// export const archiveJob = async (req: Request, res: Response): Promise<void> => {
+//   const jobId = req.params.jobId;
+
+//   try {
+//     const job = await prisma.job.findUnique({ where: { id: jobId } });
+
+//     if (!job) {
+//       errorResponse(res, {}, {}, 'Job not found', 404);
+//       return;
+//     }
+
+//     const newIsActive = !job.isActive;
+
+//     const updatedJob = await prisma.$transaction(async (tx) => {
+//       const updatedJob = await tx.job.update({
+//         where: { id: jobId },
+//         data: { isActive: newIsActive },
+//       });
+
+//       const candidates = await tx.candidate.updateMany({
+//         where: { jobId },
+//         data: { isActive: newIsActive },
+//       });
+
+      
+//       const candidateIds = await tx.candidate.findMany({
+//         where: { jobId },
+//         select: { id: true }
+//       });
+
+//       const candidateIdList = candidateIds.map(c => c.id);
+
+//       const tests = await tx.test.updateMany({
+//         where: { candidateId: { in: candidateIdList } },
+//         data: { isActive: newIsActive },
+//       });
+
+//       const testIds = await tx.test.findMany({
+//         where: { candidateId: { in: candidateIdList } },
+//         select: { id: true }
+//       });
+
+//       const testIdList = testIds.map(t => t.id);
+
+//       const reminders = await tx.reminder.updateMany({
+//         where: { testId: { in: testIdList } },
+//         data: { isActive: newIsActive },
+//       });
+
+//       return updatedJob;
+//     });
+
+//     successResponse(res, updatedJob, {}, `Job ${newIsActive ? 'activated' : 'deactivated'} successfully`, 200);
+//   } catch (error) {
+//     console.error('Error updating job isActive:', error);
+//     errorResponse(res, {}, error, 'Failed to toggle job active status', 500);
+//   }
+// };
 
 // DELETE
 export const deleteJob = async (req: Request, res: Response) => {

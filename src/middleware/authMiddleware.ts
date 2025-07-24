@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db';
 import { errorResponse } from '../utils/response';
 
-type UserRole = 'SUPER_ADMIN' | 'TA' | 'TA_ADMIN' | 'HIRING_MANAGER';
+type UserRole = 'SUPER_ADMIN' | 'TA' | 'TA_ADMIN' | 'HIRING_MANAGER' | 'EXECUTIVE';
 
 interface JwtPayload {
   id: string;
