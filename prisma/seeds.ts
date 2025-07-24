@@ -91,6 +91,30 @@ async function main() {
     });
   }
 
+  // SkillLevels
+  const skillLevels = [
+    { name: 'BEGINNER', minExp: 0, maxExp: 3 },
+    { name: 'INTERMEDIATE', minExp: 3, maxExp: 7 },
+    { name: 'ASSOCIATE', minExp: 7, maxExp: 10 },
+    { name: 'EXPERT', minExp: 10, maxExp: null }, // open-ended
+  ];
+  for (const skillLevel of skillLevels) {
+    await prisma.skillLevel.upsert({
+      where: { name: skillLevel.name },
+      update: {
+        minExp: skillLevel.minExp,
+        maxExp: skillLevel.maxExp
+      },
+      create: {
+        id: uuidv4(),
+        name: skillLevel.name,
+        minExp: skillLevel.minExp,
+        maxExp: skillLevel.maxExp
+      },
+    });
+  };
+
+
   // Roles
   const roles = ['TA', 'TA_ADMIN', 'HIRING_MANAGER', 'SUPER_ADMIN', 'EXECUTIVE'];
   for (const role of roles) {
