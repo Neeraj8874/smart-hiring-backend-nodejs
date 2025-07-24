@@ -114,6 +114,19 @@ async function main() {
     });
   };
 
+  // Skills
+  const skills = ['ReactJs', 'Figma', 'NodeJs', 'Java', 'AWS', 'HTML', 'CSS'];
+  for (const name of skills) {
+    await prisma.skill.upsert({
+      where: { name },
+      update: {},
+      create: {
+        id: uuidv4(),
+        name,
+      },
+    });
+  }
+
 
   // Roles
   const roles = ['TA', 'TA_ADMIN', 'HIRING_MANAGER', 'SUPER_ADMIN', 'EXECUTIVE'];
