@@ -14,7 +14,7 @@ COPY . .
 RUN npx prisma generate
 
 # Expose your dev port
-EXPOSE 8080
+EXPOSE 80
 
 # Start dev server with hot-reload
 CMD ["npm", "run", "dev"]
