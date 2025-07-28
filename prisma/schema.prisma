@@ -136,33 +136,45 @@ model JobStatus {
   @@map("job_status")
 }
 
-model JobDetailKey {
+model JobDetail {
+  id                    String         @id @default(uuid())
+  jobId                 String         @unique
+  minSalary             Int?           @map("min_salary")
+  maxSalary             Int?           @map("max_salary")
+  workingConditionNote  String?        @map("working_condition_note")
+  isActive              Boolean        @default(true) @map("is_active")
+  job                   Job            @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  jobDetailQualifications     JobDetailQualification[]
+
+  createdAt             DateTime       @default(now()) @map("created_at")
+  updatedAt             DateTime       @updatedAt @map("updated_at")
+
+  @@map("job_details")
+}
+
+model Qualification {
   id        String     @id @default(uuid())
-  name      String     @unique // e.g., 'minQualification', 'minSalary', etc.
-  type      DetailType // Enum: STRING, NUMBER, BOOLEAN, ARRAY
+  name      String     @unique
+  jobDetails JobDetailQualification[]
   isActive  Boolean    @default(true) @map("is_active")
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
 
-  details JobDetail[]
-
-  @@map("job_detail_keys")
+  @@map("qualifications")
 }
 
-model JobDetail {
-  id       String       @id @default(uuid())
-  jobId    String
-  keyId    String
-  value    String // stored as string, convert based on type in code
-  isActive Boolean      @default(true) @map("is_active")
-  job      Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  key      JobDetailKey @relation(fields: [keyId], references: [id], onDelete: Restrict)
+model JobDetailQualification {
+  id           String         @id @default(uuid())
+  jobDetail    JobDetail      @relation(fields: [jobDetailId], references: [id], onDelete: Cascade)
+  jobDetailId  String         @map("job_detail_id")
+  qualification Qualification @relation(fields: [qualificationId], references: [id])
+  qualificationId String      @map("qualification_id")
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@unique([jobId, keyId]) // Only one value per key per job
-  @@map("job_details")
+  @@unique([jobDetailId, qualificationId])
+  @@map("job_detail_qualifications")
 }
 
 model CandidateJob {
@@ -219,7 +231,8 @@ model JobSkill {
   skill     Skill      @relation(fields: [skillId], references: [id])
   skillId   String     @map("skill_id")
   type      SkillType // PRIMARY or SECONDARY
-  level     SkillLevel // BEGINNER, INTERMEDIATE, EXPERT
+  skillLevelId   String      @map("skill_level_id")
+  skillLevel     SkillLevel  @relation(fields: [skillLevelId], references: [id])
   isActive  Boolean    @default(true) @map("is_active")
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
@@ -238,16 +251,22 @@ model Skill {
   @@map("skills")
 }
 
+model SkillLevel {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  minExp Float?   @map("min_exp")  // in years
+  maxExp Float?   @map("max_exp")  // in years
+  jobSkills JobSkill[]
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  @@map("skill_levels")
+}
+
 enum SkillType {
   PRIMARY
   SECONDARY
-}
-
-enum SkillLevel {
-  BEGINNER
-  INTERMEDIATE
-  ASSOCIATE
-  EXPERT
 }
 
 model JobRole {
@@ -265,6 +284,7 @@ model Country {
   id        String   @id @default(uuid())
   name      String   @unique
   currency  String?
+  currencySymbol  String? @map("currency_symbol")
   isActive  Boolean  @default(true) @map("is_active")
   jobs      Job[]
   createdAt DateTime @default(now()) @map("created_at")

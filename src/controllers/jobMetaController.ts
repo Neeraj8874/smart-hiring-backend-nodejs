@@ -51,3 +51,6 @@ export const countryController = createMetaHandlers('country');
 export const projectController = createMetaHandlers('project');
 export const employmentTypeController = createMetaHandlers('employmentType');
 export const workingConditionController = createMetaHandlers('workingCondition');
+export const skillLevelController = createMetaHandlers('skillLevel');
+export const skillController = createMetaHandlers('skill');
+export const qualificationController = createMetaHandlers('qualification');
