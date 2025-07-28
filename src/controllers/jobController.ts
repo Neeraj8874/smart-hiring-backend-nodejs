@@ -105,6 +105,9 @@ export const getAllJobs = async (req: Request, res: Response) => {
       jobTypeId,
       projectId,
       countryId,
+      skillId,
+      skillLevelId,
+      skillType,
       status, // JobStatusValue: DRAFT | OPEN | CLOSED
     } = req.query;
 
@@ -123,6 +126,16 @@ export const getAllJobs = async (req: Request, res: Response) => {
     if (jobTypeId) whereClause.jobTypeId = jobTypeId;
     if (projectId) whereClause.projectId = projectId;
     if (countryId) whereClause.countryId = countryId;
+    if (skillId || skillLevelId || skillType) {
+      whereClause.jobSkills = {
+        some: {
+          ...(skillId ? { skillId: skillId as string } : {}),
+          ...(skillLevelId ? { levelId: skillLevelId as string } : {}),
+          ...(skillType ? { type: skillType as string } : {}),
+          isActive: true,
+        },
+      };
+    }
 
     // Search logic
     if (search) {
@@ -139,6 +152,15 @@ export const getAllJobs = async (req: Request, res: Response) => {
             name: { contains: search as string, mode: 'insensitive' },
           },
         },
+        {
+          jobSkills: {
+            some: {
+              skill: {
+                name: { contains: search as string, mode: 'insensitive' },
+              },
+            },
+          },
+        },
       ];
     }
 
@@ -149,6 +171,13 @@ export const getAllJobs = async (req: Request, res: Response) => {
       country: true,
       project: true,
       currentStatus: true,
+      jobSkills: {
+        where: { isActive: true },
+        include: {
+          skill: true,
+          skillLevel: true, // assuming "level" is the field for SkillLevel relation
+        },
+      },
     };
 
     const [jobs, total] = await Promise.all([
@@ -225,7 +254,7 @@ export const getJobById = async (req: Request, res: Response) => {
 
 // UPDATE
 export const updateJob = async (req: Request, res: Response) => {
-  const { jobId } = req.params;
+  const jobId = req.params.id;
   const {
     skills,
     description,
@@ -269,28 +298,6 @@ export const updateJob = async (req: Request, res: Response) => {
       }
     }
 
-    // Validate Skills (if provided)
-    if (Array.isArray(skills) && skills.length > 0) {
-      const foundSkills = await prisma.skill.findMany({
-        where: { id: { in: skills } },
-        select: { id: true },
-      });
-
-      const foundSkillIds = foundSkills.map((s: any) => s.id);
-      const invalidSkillIds = skills.filter(id => !foundSkillIds.includes(id));
-
-      if (invalidSkillIds.length > 0) {
-         errorResponse(
-          res,
-          { invalidSkillIds },
-          {},
-          'One or more skill IDs are invalid',
-          400
-        );
-        return
-      }
-    }
-
     // Prepare dynamic update payload
     const updateData: any = {};
     if (description !== undefined) updateData.description = description;
@@ -301,18 +308,45 @@ export const updateJob = async (req: Request, res: Response) => {
 
     // Update jobSkills if skills are provided
     if (Array.isArray(skills)) {
-      await prisma.jobSkill.deleteMany({ where: { jobId } });
-
-      const skillsData = skills.map((skillId: string) => ({
-        jobId,
-        skillId,
-      }));
-
-      if (skillsData.length > 0) {
-        await prisma.jobSkill.createMany({ data: skillsData });
+      // Validate each skill object has skillId, levelId, and type
+      for (const skill of skills) {
+        const { skillId, skillLevelId, type } = skill;
+    
+        if (!skillId || !skillLevelId || !type) {
+          throw new Error('Each skill must have skillId, skillLevelId, and type');
+        }
+    
+        // Validate skillId exists
+        const skillExists = await prisma.skill.findUnique({ where: { id: skillId } });
+        if (!skillExists) {
+          throw new Error(`Skill with id ${skillId} does not exist`);
+        }
+    
+        // Validate skillLevelId exists
+        const levelExists = await prisma.skillLevel.findUnique({ where: { id: skillLevelId } });
+        if (!levelExists) {
+          throw new Error(`SkillLevel with id ${skillLevelId} does not exist`);
+        }
+    
+        // Optional: validate type is valid SkillType enum
+        if (!['PRIMARY', 'SECONDARY'].includes(type)) {
+          throw new Error(`Invalid skill type: ${type}`);
+        }
       }
+    
+      // Remove existing jobSkill entries for this job
+      await prisma.jobSkill.deleteMany({ where: { jobId } });
+    
+      // Create new entries
+      const skillsData = skills.map((skill: any) => ({
+        jobId,
+        skillId: skill.skillId,
+        skillLevelId: skill.skillLevelId,
+        type: skill.type,
+      }));
+    
+      await prisma.jobSkill.createMany({ data: skillsData });
     }
-
     // Update job
     const updatedJob = await prisma.job.update({
       where: { id: jobId },
