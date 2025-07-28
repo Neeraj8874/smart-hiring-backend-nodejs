@@ -19,22 +19,24 @@ async function main() {
 
   // Countries
   const countries = [
-    { name: 'India', currency: 'INR' },
-    { name: 'USA', currency: 'USD' },
-    { name: 'Canada', currency: 'CAD' },
-    { name: 'Colombia', currency: 'COP' },
-    { name: 'Serbia', currency: 'RSD' },
+    { name: 'India', currency: 'INR', currencySymbol: '₹' },
+    { name: 'USA', currency: 'USD', currencySymbol: '$' },
+    { name: 'Canada', currency: 'CAD', currencySymbol: '$' },
+    { name: 'Colombia', currency: 'COP', currencySymbol: '$' },
+    { name: 'Serbia', currency: 'RSD', currencySymbol: 'дин.' },
   ];
     for (const country of countries) {
       await prisma.country.upsert({
         where: { name: country.name },
         update: {
           currency: country.currency, // <-- update currency if already exists
+          currencySymbol: country.currencySymbol
         },
         create: {
           id: uuidv4(),
           name: country.name,
           currency: country.currency,
+          currencySymbol: country.currencySymbol
         },
       });
     };
@@ -118,6 +120,19 @@ async function main() {
   const skills = ['ReactJs', 'Figma', 'NodeJs', 'Java', 'AWS', 'HTML', 'CSS'];
   for (const name of skills) {
     await prisma.skill.upsert({
+      where: { name },
+      update: {},
+      create: {
+        id: uuidv4(),
+        name,
+      },
+    });
+  }
+
+  // Qualifications
+  const qualifications = ['B.Tech', 'M.Tech', 'BCA', 'MCA', 'B.Sc', 'M.Sc', 'BBA', 'MBA', 'Diploma'];
+  for (const name of qualifications) {
+    await prisma.qualification.upsert({
       where: { name },
       update: {},
       create: {

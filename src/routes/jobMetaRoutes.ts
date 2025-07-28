@@ -8,6 +8,7 @@ import {
   workingConditionController,
   skillLevelController,
   skillController,
+  qualificationController,
 } from '../controllers/jobMetaController';
 import { verifyToken } from '../middleware/authMiddleware';
 
@@ -35,5 +36,6 @@ defineRoutes('employment-types', employmentTypeController);
 defineRoutes('working-conditions', workingConditionController);
 defineRoutes('skill-levels', skillLevelController);
 defineRoutes('skills', skillController);
+defineRoutes('qualifications', qualificationController);
 
 export default router;
