@@ -92,7 +92,7 @@ export const createJob = async (req: Request, res: Response) => {
   }
 };
 
-// READ ALL
+// Fetch All Jobs
 export const getAllJobs = async (req: Request, res: Response) => {
   try {
     const {
@@ -108,6 +108,9 @@ export const getAllJobs = async (req: Request, res: Response) => {
       skillId,
       skillLevelId,
       skillType,
+      qualificationId,
+      minSalary,
+      maxSalary,
       status, // JobStatusValue: DRAFT | OPEN | CLOSED
     } = req.query;
 
@@ -137,6 +140,33 @@ export const getAllJobs = async (req: Request, res: Response) => {
       };
     }
 
+
+    // Salary filters
+    if (minSalary || maxSalary || qualificationId) {
+      whereClause.jobDetail = {};
+    }
+
+    if (minSalary) {
+      whereClause.jobDetail.minSalary = {
+        gte: parseInt(minSalary as string),
+      };
+    }
+
+    if (maxSalary) {
+      whereClause.jobDetail.maxSalary = {
+        lte: parseInt(maxSalary as string),
+      };
+    }
+
+    if (qualificationId) {
+      whereClause.jobDetail.jobDetailQualifications = {
+        some: {
+          qualificationId: qualificationId as string,
+        },
+      };
+    }
+
+
     // Search logic
     if (search) {
       whereClause.OR = [
@@ -161,6 +191,17 @@ export const getAllJobs = async (req: Request, res: Response) => {
             },
           },
         },
+        {
+          jobDetail: {
+            jobDetailQualifications: {
+              some: {
+                qualification: {
+                  name: { contains: search as string, mode: 'insensitive' },
+                },
+              },
+            },
+          },
+        },
       ];
     }
 
@@ -170,7 +211,18 @@ export const getAllJobs = async (req: Request, res: Response) => {
       jobType: true,
       country: true,
       project: true,
+      workingCondition: true,
+      employmentType: true,
       currentStatus: true,
+      jobDetails: {
+        include: {
+          jobDetailQualifications: {
+            include: {
+              qualification: true,
+            },
+          },
+        },
+      },
       jobSkills: {
         where: { isActive: true },
         include: {
@@ -252,7 +304,7 @@ export const getJobById = async (req: Request, res: Response) => {
   }
 };
 
-// UPDATE
+// UPDATE JOB
 export const updateJob = async (req: Request, res: Response) => {
   const jobId = req.params.id;
   const {
@@ -262,6 +314,7 @@ export const updateJob = async (req: Request, res: Response) => {
     jobSummary,
     employmentTypeId,
     workingConditionId,
+    jobDetails
   } = req.body;
 
   if (!jobId) {
@@ -295,6 +348,64 @@ export const updateJob = async (req: Request, res: Response) => {
       if (!workingConditionExists) {
          errorResponse(res, {}, {}, 'Invalid workingConditionId', 400);
          return
+      }
+    }
+
+    // Update Job Details
+    if (jobDetails) {
+      const {
+        minSalary,
+        maxSalary,
+        workingConditionNote,
+        minQualificationIds = [],
+      } = jobDetails;
+    
+      // Check if JobDetail exists
+      const existingDetail = await prisma.jobDetail.findUnique({
+        where: { jobId },
+        select: { id: true },
+      });
+    
+      if (existingDetail) {
+        // Delete existing qualifications mapping
+        await prisma.jobDetailQualification.deleteMany({
+          where: { jobDetailId: existingDetail.id },
+        });
+    
+        // Create new qualifications mapping
+        const qualificationsData = minQualificationIds.map((qualificationId: string) => ({
+          qualificationId,
+        }));
+    
+        // Update JobDetail
+        await prisma.jobDetail.update({
+          where: { id : existingDetail?.id },
+          data: {
+            minSalary,
+            maxSalary,
+            workingConditionNote,
+            jobDetailQualifications: {
+              createMany: { data: qualificationsData },
+            },
+          },
+        });
+      } else {
+        // Create new JobDetail with qualifications
+        await prisma.jobDetail.create({
+          data: {
+            jobId,
+            minSalary,
+            maxSalary,
+            workingConditionNote,
+            jobDetailQualifications: {
+              createMany: {
+                data: minQualificationIds.map((qualificationId: string) => ({
+                  qualificationId,
+                })),
+              },
+            },
+          },
+        });
       }
     }
 
@@ -353,6 +464,7 @@ export const updateJob = async (req: Request, res: Response) => {
       data: updateData,
       include: {
         jobSkills: true,
+        jobDetails: true,
         jobRole: true,
         jobType: true,
         country: true,
