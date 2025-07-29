@@ -3,6 +3,7 @@ import { prisma } from '../config/db';
 import { errorResponse, successResponse } from '../utils/response';
 import { JOB_MESSAGES } from '../constants/messages';
 import { HTTP_STATUS } from '../constants/statusCodes';
+import { whyJoinUs } from '../constants/data';
 
 // Utility to derive currency from country name
 const getCurrencyByCountry = (country: string): string => {
@@ -65,7 +66,9 @@ export const getJobPreviewById = async (req: Request, res: Response) => {
       workingConditionNote: jobDetail?.workingConditionNote ?? null,
       minSalary: jobDetail?.minSalary ?? null,
       maxSalary: jobDetail?.maxSalary ?? null,
-      currency: getCurrencyByCountry(job.country.name),
+      currency: job.country.currency ?? null,
+      currencySymbol: job.country.currencySymbol ?? null,
+
 
       qualifications:
         jobDetail?.jobDetailQualifications.map((q: any) => q.qualification.name) ?? [],
@@ -73,7 +76,9 @@ export const getJobPreviewById = async (req: Request, res: Response) => {
       skills: job.jobSkills.map((js: any) => ({
         name: js.skill.name,
         type: js.type,
-        level: js.skillLevel.name
+        level: js.skillLevel.name,
+        minExp: js.skillLevel.minExp,
+        maxExp: js.skillLevel.maxExp,
       })),
 
       isTestRequired: job.isTestRequired,
@@ -82,6 +87,7 @@ export const getJobPreviewById = async (req: Request, res: Response) => {
         status: s.status,
         updatedAt: s.updatedAt.toISOString()
       })),
+      whyJoinUs,
 
       createdAt: job.createdAt.toISOString(),
       updatedAt: job.updatedAt.toISOString()
@@ -187,6 +193,7 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
             status: s.status,
             updatedAt: s.updatedAt.toISOString()
           })),
+          whyJoinUs,
   
           createdAt: job.createdAt.toISOString(),
           updatedAt: job.updatedAt.toISOString()
@@ -207,3 +214,4 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
     }
   };
   
+

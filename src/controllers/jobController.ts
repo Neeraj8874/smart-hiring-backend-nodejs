@@ -401,9 +401,11 @@ export const updateJob = async (req: Request, res: Response) => {
     
       if (existingDetail) {
         // Delete existing qualifications mapping
-        await prisma.jobDetailQualification.deleteMany({
-          where: { jobDetailId: existingDetail.id },
-        });
+        if (minQualificationIds !== null || minQualificationIds.length > 0) {
+          await prisma.jobDetailQualification.deleteMany({
+            where: { jobDetailId: existingDetail.id },
+          });
+        }
     
         // Create new qualifications mapping
         const qualificationsData = minQualificationIds.map((qualificationId: string) => ({
