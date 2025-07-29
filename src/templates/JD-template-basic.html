@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+  {{{inlineStyles}}}
+</head>
+<body>
+
+  <img src="data:image/png;base64,{{logo}}" class="logo-top" />
+
+  <div class="meta-block">
+    <div><strong>Job Title:</strong> {{jobRole}}</div>
+    {{#if project}}
+    <div><strong>Project:</strong> {{project}}</div>
+    {{/if}}
+    <div><strong>Location:</strong> {{country}} ({{jobType}})</div>
+    <div><strong>Employment Type:</strong> {{employmentType}}</div>
+    {{#if workingCondition}}
+    <div><strong>Working Condition:</strong> {{workingCondition}}</div>
+    {{/if}}
+    <div><strong>Education:</strong> {{qualification}}</div>
+    {{#if minSalary}}
+    {{#if maxSalary}} 
+    <div><strong>Salary:</strong> {{currencySymbol}}{{minSalary}} to {{currencySymbol}}{{maxSalary}}</div>
+    {{/if}}
+    {{/if}}
+  </div>
+
+  <div class="section-title">Job Summary :</div>
+  <p>{{jobSummary}}</p>
+
+  <div class="section-title">Primary Skills :</div>
+  <ul class="list">
+    {{#each primarySkills}}
+      {{#if isExpert}}
+      <li>{{minExp}} or above years experience in {{name}}</li>
+      {{else}}
+      <li>{{minExp}} to {{maxExp}} years experience in {{name}}</li>
+      {{/if}}
+    {{/each}}
+  </ul>
+  {{#if secondarySkills}}
+  <div class="section-title">Secondary Skills :</div>
+  <ul class="list">
+    {{#each secondarySkills}}
+      <li>{{minExp}} to {{maxExp}} years experience in {{name}}</li>
+    {{/each}}
+  </ul>
+  {{/if}}
+
+  <div class="section-title">About VRIZE :</div>
+  <p>{{aboutUs}}</p>
+
+  <div class="footer">
+    © VRIZE | This is a system-generated document.
+  </div>
+</body>
+</html>
