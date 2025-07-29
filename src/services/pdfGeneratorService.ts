@@ -21,8 +21,6 @@ export const generatePdfFromTemplate = async (
   const footerPath = path.join(__dirname, '../templates/footer.html');
   const footerTemplate = fs.readFileSync(footerPath, 'utf-8')
 
-  console.log("PDF data", htmlTemplatePath, data)
-
    // Load logo as base64
    const logoData = fs.readFileSync(logoPath).toString('base64');
    const styleContent = fs.readFileSync(cssPath, 'utf-8');
@@ -52,8 +50,7 @@ export const generatePdfFromTemplate = async (
 
   const compiledHtml = handlebars.compile(templateContent)(finalData);
 
-  const browser = await puppeteer.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  args: ['--no-sandbox', '--disable-setuid-sandbox'], });
+  const browser = await puppeteer.launch({ headless: true });
   const page = await browser.newPage();
   await page.setContent(compiledHtml, { waitUntil: 'domcontentloaded' });
 

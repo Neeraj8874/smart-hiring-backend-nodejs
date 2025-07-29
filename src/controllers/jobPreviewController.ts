@@ -261,15 +261,21 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
       const htmlTemplatePath = path.join(__dirname, '../templates/JD-template-basic.html');
 
       const pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, job);
-      console.log("dataaa", job)
   
       // Upload the PDF to S3
-      const fileName = `Vrize-JD-${job.jobRole.name.replace(/\s+/g, '-')}-${jobId}.pdf`;
+      const year = new Date().getFullYear();
+      const fileName = `Vrize-JD-${job.jobRole.name.replace(/\s+/g, '-')}.pdf`;
       const { url } = await uploadToS3({
         buffer: pdfBuffer,
-        keyPrefix: `jd/${job?.jobRole.name}/`,
+        keyPrefix: `job-descriptions/${year}/${jobId}/`,
         fileName,
         contentType: 'application/pdf'
+      });
+
+      // ✅ Update the Job table
+      await prisma.job.update({
+        where: { id: jobId },
+        data: { descriptionUrl: url }
       });
   
        successResponse(res, { jdUrl: url }, {}, "JD Generated and Updated", HTTP_STATUS.OK);

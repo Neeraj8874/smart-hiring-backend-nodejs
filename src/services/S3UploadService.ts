@@ -37,7 +37,6 @@ export const uploadToS3 = async ({
     Key: key,
     Body: buffer,
     ContentType: contentType,
-    ACL: 'public-read', // or remove if you use presigned URLs
   });
 
   await s3.send(command);
