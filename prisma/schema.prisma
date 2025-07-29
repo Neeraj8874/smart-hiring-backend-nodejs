@@ -271,7 +271,7 @@ enum SkillType {
 
 model JobRole {
   id        String   @id @default(uuid())
-  title     String   @unique
+  name     String   @unique
   isActive  Boolean  @default(true) @map("is_active")
   jobs      Job[]
   createdAt DateTime @default(now()) @map("created_at")
@@ -295,7 +295,7 @@ model Country {
 
 model JobType {
   id        String   @id @default(uuid())
-  type      String   @unique
+  name      String   @unique
   isActive  Boolean  @default(true) @map("is_active")
   jobs      Job[]
   createdAt DateTime @default(now()) @map("created_at")
