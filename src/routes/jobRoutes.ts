@@ -3,6 +3,7 @@ import { createJob, deleteJob, deleteJobDescription, getAllJobs, getJobById, upd
 import { verifyToken } from '../middleware/authMiddleware';
 import { uploadJD } from '../middleware/multerMiddleware/multerJD';
 import { resumeUpload } from '../middleware/multerMiddleware/multerResume';
+import { getAllJobsPreview, getJobPreviewById } from '../controllers/jobPreviewController';
 
 const router = express.Router();
 
@@ -13,6 +14,8 @@ router.put('/update/:id', verifyToken, updateJob);
 router.delete('/delete/:id', verifyToken,  deleteJob);
 router.post('/:jobId/upload-jd', verifyToken, uploadJD.array('jd', 5), uploadJobDescriptions);
 router.post('/:jobId/delete-jd', verifyToken, deleteJobDescription);
+router.get('/preview', verifyToken, getAllJobsPreview);
+router.get('/preview/:id', verifyToken, getJobPreviewById);
 // router.patch('/:jobId/archive', verifyToken, archiveJob);
 
 export default router;
