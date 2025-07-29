@@ -4,6 +4,9 @@ import { errorResponse, successResponse } from '../utils/response';
 import { JOB_MESSAGES } from '../constants/messages';
 import { HTTP_STATUS } from '../constants/statusCodes';
 import { whyJoinUs } from '../constants/data';
+import { generatePdfFromTemplate } from '../services/pdfGeneratorService';
+import path from 'path';
+import { uploadToS3 } from '../services/S3UploadService';
 
 // Utility to derive currency from country name
 const getCurrencyByCountry = (country: string): string => {
@@ -215,3 +218,65 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
   };
   
 
+  export const generateJobDescriptionPdf = async (req: Request, res: Response) => {
+    try {
+      const jobId = req.params.id;
+  
+      // Fetch job with full preview data
+      const job = await prisma.job.findUnique({
+        where: { id: jobId },
+        include: {
+          jobRole: true,
+          country: true,
+          jobType: true,
+          project: true,
+          employmentType: true,
+          workingCondition: true,
+          jobDetails: {
+            include: {
+              jobDetailQualifications: {
+                include: {
+                  qualification: true
+                }
+              }
+            }
+          },
+          jobSkills: {
+            include: {
+              skill: true,
+              skillLevel: true
+            }
+          },
+          currentStatus: true
+        }
+      });
+  
+      if (!job) {
+         errorResponse(res, {}, {}, 'Job not found', HTTP_STATUS.NOT_FOUND);
+         return
+      }
+
+  
+      // Generate the PDF from HTML template
+      const htmlTemplatePath = path.join(__dirname, '../templates/JD-template-basic.html');
+
+      const pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, job);
+      console.log("dataaa", job)
+  
+      // Upload the PDF to S3
+      const fileName = `Vrize-JD-${job.jobRole.name.replace(/\s+/g, '-')}-${jobId}.pdf`;
+      const { url } = await uploadToS3({
+        buffer: pdfBuffer,
+        keyPrefix: `jd/${job?.jobRole.name}/`,
+        fileName,
+        contentType: 'application/pdf'
+      });
+  
+       successResponse(res, { jdUrl: url }, {}, "JD Generated and Updated", HTTP_STATUS.OK);
+       return
+    } catch (error) {
+      console.error('JD PDF generation error:', error);
+       errorResponse(res, {}, error, 'Failed to generate JD PDF', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+       return
+    }
+  };
