@@ -24,8 +24,8 @@
       <div><strong>Working Condition:</strong> {{workingCondition}}</div>
     {{/if}}
 
-    {{#if qualification}}
-      <div><strong>Education:</strong> {{qualification}}</div>
+    {{#if qualifications}}
+      <div><strong>Education:</strong> {{qualifications}}</div>
     {{/if}}
 
     {{#if minSalary}}
@@ -41,7 +41,7 @@
 
   {{#if jobSummary}}
     <div class="section-title">Job Summary :</div>
-    <p>{{jobSummary}}</p>
+    <p>{{{jobSummary}}}</p>
   {{/if}}
 
   {{#if primarySkills.length}}
@@ -66,11 +66,11 @@
     </ul>
   {{/if}}
 
-  <div class="page-break second-page-top-margin"></div>
+  <!-- <div class="page-break second-page-top-margin"></div> -->
 
-  {{#if aboutUs}}
+  {{#if whyJoinUs}}
     <div class="section-title">About VRIZE :</div>
-    <p>{{aboutUs}}</p>
+    <p>{{whyJoinUs}}</p>
   {{/if}}
 
   <!-- <div class="footer">

@@ -104,7 +104,7 @@ model Job {
   jobStatuses        JobStatus[]    @relation("JobToStatuses") // history
   currentStatus      JobStatus?     @relation("CurrentJobStatus", fields: [currentStatusId], references: [id]) // current
   currentStatusId    String?
-  jobDetails         JobDetail[] // ← relation to dynamic fields
+  jobDetails         JobDetail? // ← relation to dynamic fields
 
   jobRole          JobRole           @relation(fields: [jobRoleId], references: [id])
   country          Country           @relation(fields: [countryId], references: [id])

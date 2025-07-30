@@ -52,7 +52,7 @@ export const getJobPreviewById = async (req: Request, res: Response) => {
        return
     }
 
-    const jobDetail = job.jobDetails?.[0]; // Assuming 1 jobDetail per job (can adjust if needed)
+    const jobDetail = job.jobDetails; // Assuming 1 jobDetail per job (can adjust if needed)
 
     const responseDto = {
       id: job.id,
@@ -162,7 +162,7 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
         : jobs;
   
       const formatted = filteredJobs.map((job: any) => {
-        const jobDetail = job.jobDetails?.[0];
+        const jobDetail = job.jobDetails;
   
         return {
           id: job.id,

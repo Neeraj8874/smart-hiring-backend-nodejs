@@ -32,7 +32,6 @@ export const generatePdfFromTemplate = async (
   const finalData = formatJobDataForPdf({
     data: await getJobDescriptionJsonData(jobId),
     logoData,
-    whyJoinUs,
     styleContent,
   });
 

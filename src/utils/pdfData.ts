@@ -14,6 +14,7 @@ export type JobDetailsJson = {
   jobRole: string;
   country: string;
   currency: string;
+  currencySymbol: string;
   project: string;
   jobType: string;
   employmentType?: string;
@@ -25,8 +26,7 @@ export type JobDetailsJson = {
   additionalRequirements: {
     minSalary: string;
     maxSalary: string;
-    qualification: string;
-    experienceRange: string;
+    qualifications: string;
   };
   staticDetails: {
     aboutUs: string;
@@ -38,7 +38,6 @@ export type JobDetailsJson = {
 type FormatJobDataParams = {
   data: JobDetailsJson;
   logoData: string;
-  whyJoinUs: string;
   styleContent: string;
 };
 
@@ -74,18 +73,7 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
   const jobDetail = job.jobDetails;
 
   // Qualification list
-  const qualifications = jobDetail?.jobDetailQualifications?.map(
-    (q: any) => q.qualification?.name
-  ) ?? [];
-
-  type SkillInfo = {
-    id: string;
-    name: string;
-    minExp: string | number;
-    maxExp: string | number;
-    level: string;
-    isExpert: boolean;
-  };
+  const qualifications = jobDetail?.jobDetailQualifications?.map((q: any) => q.qualification.name) ?? []
 
   const skillGroups: { primary: SkillInfo[]; secondary: SkillInfo[] } = {
     primary: [],
@@ -109,6 +97,8 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
     }
   }
 
+  // console.log("data", job, "*****", skillGroups, "*****", qualifications)
+
   return {
     jobRole: job.jobRole.name,
     country: job.country.name,
@@ -122,15 +112,8 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
     additionalRequirements: {
       minSalary: jobDetail?.minSalary?.toString() ?? '',
       maxSalary: jobDetail?.maxSalary?.toString() ?? '',
-      qualification: qualifications.join(', '), // comma-separated
-      experienceRange:
-        job.experienceMin && job.experienceMax
-          ? `${job.experienceMin} to ${job.experienceMax} years`
-          : job.experienceMin
-          ? `From ${job.experienceMin} years`
-          : job.experienceMax
-          ? `Up to ${job.experienceMax} years`
-          : '',
+      workingConditionNote: jobDetail?.workingConditionNote ?? '',
+      qualifications,
     },
     staticDetails: {
       jobSummary: job.jobSummary ?? '',
@@ -144,26 +127,34 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
   export const formatJobDataForPdf = ({
     data,
     logoData,
-    whyJoinUs,
     styleContent,
   }: FormatJobDataParams) => {
     return {
       logo: logoData,
       jobRole: data.jobRole,
-      currencySymbol: data.currency,
+      currencySymbol: data.currencySymbol,
       project: data.project,
       country: data.country,
       jobType: data.jobType,
       employmentType: data.employmentType ?? '',
       workingCondition: data.workingCondition ?? '',
       jobSummary: data.staticDetails.jobSummary,
-      aboutUs: whyJoinUs,
-      qualification: data.additionalRequirements.qualification,
+      whyJoinUs,
+      qualifications: data.additionalRequirements.qualifications,
       minSalary: data.additionalRequirements.minSalary,
       maxSalary: data.additionalRequirements.maxSalary,
-      experienceRange: data.additionalRequirements.experienceRange,
-      primarySkills: data.skills.primary.map((s) => s.name).join(', '),
-      secondarySkills: data.skills.secondary.map((s) => s.name).join(', '),
+      primarySkills: data.skills.primary.map((s) => ({
+        name: s.name,
+        minExp: s.minExp,
+        maxExp: s.maxExp,
+        level: s.level,
+      })),
+      secondarySkills: data.skills.secondary.map((s) => ({
+        name: s.name,
+        minExp: s.minExp,
+        maxExp: s.maxExp,
+        level: s.level,
+      })),
       inlineStyles: `<style>${styleContent}</style>`,
     };
   };
