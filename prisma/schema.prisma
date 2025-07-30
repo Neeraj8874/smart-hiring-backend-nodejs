@@ -342,10 +342,3 @@ enum JobStatusValue {
   OPEN
   CLOSED
 }
-
-enum DetailType {
-  STRING
-  NUMBER
-  BOOLEAN
-  ARRAY
-}

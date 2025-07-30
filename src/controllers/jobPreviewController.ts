@@ -7,6 +7,7 @@ import { whyJoinUs } from '../constants/data';
 import { generatePdfFromTemplate } from '../services/pdfGeneratorService';
 import path from 'path';
 import { uploadToS3 } from '../services/S3UploadService';
+import { JobStatus } from '../constants/enums';
 
 // Utility to derive currency from country name
 const getCurrencyByCountry = (country: string): string => {
@@ -260,7 +261,7 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
       // Generate the PDF from HTML template
       const htmlTemplatePath = path.join(__dirname, '../templates/JD-template-basic.html');
 
-      const pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, job);
+      const pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, jobId);
   
       // Upload the PDF to S3
       const year = new Date().getFullYear();
@@ -272,10 +273,24 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
         contentType: 'application/pdf'
       });
 
-      // ✅ Update the Job table
+     // 1. Create new JobStatus record
+      const newStatus = await prisma.jobStatus.create({
+        data: {
+          status: JobStatus.OPEN, // enum value from JobStatusValue
+          isActive: true,
+          jobId: jobId,
+          createdById: req.user?.id,
+          updatedById: req.user?.id,
+        },
+      });
+
+      // 2. Update the Job with descriptionUrl and set currentStatusId
       await prisma.job.update({
         where: { id: jobId },
-        data: { descriptionUrl: url }
+        data: {
+          descriptionUrl: url,
+          currentStatusId: newStatus.id,
+        },
       });
   
        successResponse(res, { jdUrl: url }, {}, "JD Generated and Updated", HTTP_STATUS.OK);

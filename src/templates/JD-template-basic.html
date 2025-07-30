@@ -9,49 +9,73 @@
 
   <div class="meta-block">
     <div><strong>Job Title:</strong> {{jobRole}}</div>
+
     {{#if project}}
-    <div><strong>Project:</strong> {{project}}</div>
+      <div><strong>Project:</strong> {{project}}</div>
     {{/if}}
+
     <div><strong>Location:</strong> {{country}} ({{jobType}})</div>
-    <div><strong>Employment Type:</strong> {{employmentType}}</div>
+
+    {{#if employmentType}}
+      <div><strong>Employment Type:</strong> {{employmentType}}</div>
+    {{/if}}
+
     {{#if workingCondition}}
-    <div><strong>Working Condition:</strong> {{workingCondition}}</div>
+      <div><strong>Working Condition:</strong> {{workingCondition}}</div>
     {{/if}}
-    <div><strong>Education:</strong> {{qualification}}</div>
+
+    {{#if qualification}}
+      <div><strong>Education:</strong> {{qualification}}</div>
+    {{/if}}
+
     {{#if minSalary}}
-    {{#if maxSalary}} 
-    <div><strong>Salary:</strong> {{currencySymbol}}{{minSalary}} to {{currencySymbol}}{{maxSalary}}</div>
-    {{/if}}
+      {{#if maxSalary}}
+        <div><strong>Salary:</strong> {{currencySymbol}}{{minSalary}} to {{currencySymbol}}{{maxSalary}}</div>
+      {{else}}
+        <div><strong>Salary:</strong> From {{currencySymbol}}{{minSalary}}</div>
+      {{/if}}
+    {{else if maxSalary}}
+      <div><strong>Salary:</strong> Up to {{currencySymbol}}{{maxSalary}}</div>
     {{/if}}
   </div>
 
-  <div class="section-title">Job Summary :</div>
-  <p>{{jobSummary}}</p>
-
-  <div class="section-title">Primary Skills :</div>
-  <ul class="list">
-    {{#each primarySkills}}
-      {{#if isExpert}}
-      <li>{{minExp}} or above years experience in {{name}}</li>
-      {{else}}
-      <li>{{minExp}} to {{maxExp}} years experience in {{name}}</li>
-      {{/if}}
-    {{/each}}
-  </ul>
-  {{#if secondarySkills}}
-  <div class="section-title">Secondary Skills :</div>
-  <ul class="list">
-    {{#each secondarySkills}}
-      <li>{{minExp}} to {{maxExp}} years experience in {{name}}</li>
-    {{/each}}
-  </ul>
+  {{#if jobSummary}}
+    <div class="section-title">Job Summary :</div>
+    <p>{{jobSummary}}</p>
   {{/if}}
+
+  {{#if primarySkills.length}}
+    <div class="section-title">Primary Skills :</div>
+    <ul class="list">
+      {{#each primarySkills}}
+        {{#if isExpert}}
+          <li>{{minExp}} or above years experience in {{name}}</li>
+        {{else}}
+          <li>{{minExp}} to {{maxExp}} years experience in {{name}}</li>
+        {{/if}}
+      {{/each}}
+    </ul>
+  {{/if}}
+
+  {{#if secondarySkills.length}}
+    <div class="section-title">Secondary Skills :</div>
+    <ul class="list">
+      {{#each secondarySkills}}
+        <li>{{minExp}} to {{maxExp}} years experience in {{name}}</li>
+      {{/each}}
+    </ul>
+  {{/if}}
+
   <div class="page-break second-page-top-margin"></div>
-  <div class="section-title">About VRIZE :</div>
-  <p>{{aboutUs}}</p>
+
+  {{#if aboutUs}}
+    <div class="section-title">About VRIZE :</div>
+    <p>{{aboutUs}}</p>
+  {{/if}}
 
   <!-- <div class="footer">
     © VRIZE | This is a system-generated document.
   </div> -->
+
 </body>
 </html>
