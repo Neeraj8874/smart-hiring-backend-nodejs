@@ -3,6 +3,7 @@ import handlebars from 'handlebars';
 import fs from 'fs';
 import path from 'path';
 import { whyJoinUs } from '../constants/data';
+import { formatJobDataForPdf, getJobDescriptionJsonData } from '../utils/pdfData';
 
 /**
  * Generates a PDF from a Handlebars HTML template.
@@ -13,7 +14,7 @@ import { whyJoinUs } from '../constants/data';
  */
 export const generatePdfFromTemplate = async (
   templatePath: string,
-  data: Record<string, any>
+  jobId: string
 ): Promise<Buffer> => {
   const cssPath = path.resolve(__dirname, '../templates/styles.css');
   const logoPath = path.join(__dirname, '../templates/logo.png');
@@ -28,25 +29,12 @@ export const generatePdfFromTemplate = async (
   const absolutePath = path.resolve(templatePath);
   const templateContent = fs.readFileSync(htmlTemplatePath, 'utf-8');
 
- const finalData = {
-    ...data,
-    logo: logoData,
-    jobRole: data.jobRole.name,
-    currencySymbol:data.country.currencySymbol,
-    project:data.project.name,
-    country:data.country.name,
-    jobType:data.jobType.name,
-    employmentType:data.employmentType.name,
-    workingCondition:data.workingCondition.name,
-    jobSummary: data.jobSummary,
-    aboutUs: whyJoinUs,
-    qualification: data.jobDetails.workingConditionNote,
-    minSalary: data.jobDetails.minSalary,
-    maxSalary: data.jobDetails.maxSalary,
-    primarySkills: "ReactJs",
-    secondarySkills: "AWS",
-    inlineStyles: `<style>${styleContent}</style>`
- }
+  const finalData = formatJobDataForPdf({
+    data: await getJobDescriptionJsonData(jobId),
+    logoData,
+    whyJoinUs,
+    styleContent,
+  });
 
   const compiledHtml = handlebars.compile(templateContent)(finalData);
 
