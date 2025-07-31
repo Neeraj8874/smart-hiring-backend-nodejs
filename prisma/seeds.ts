@@ -6,13 +6,13 @@ const prisma = new PrismaClient();
 async function main() {
   // Job Roles
   const jobRoles = ['Software Developer', 'Senior Software Developer', 'Engineering Manager'];
-  for (const title of jobRoles) {
+  for (const name of jobRoles) {
     await prisma.jobRole.upsert({
-      where: { title },
+      where: { name },
       update: {},
       create: {
         id: uuidv4(),
-        title,
+        name,
       },
     });
   }
@@ -43,13 +43,13 @@ async function main() {
 
   // Job Types
   const jobTypes = ['Remote', 'Hybrid', 'OnSite'];
-  for (const type of jobTypes) {
+  for (const name of jobTypes) {
     await prisma.jobType.upsert({
-      where: { type },
+      where: { name },
       update: {},
       create: {
         id: uuidv4(),
-        type,
+        name,
       },
     });
   }
