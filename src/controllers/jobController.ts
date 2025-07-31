@@ -287,20 +287,53 @@ export const getAllJobs = async (req: Request, res: Response) => {
   }
 };
 
-// READ ONE
+// FETCH JOB BY ID
 export const getJobById = async (req: Request, res: Response) => {
   try {
-    const job = await prisma.job.findUnique({
-      where: { id: parseInt(req.params.id) },
-      include: { jobRole: true, country: true, jobType: true, project: true }
-    });
-    if (!job) {
-      errorResponse(res, {}, {}, 'Job not found', 404);
-      return;
+    const jobId = req.params.id;
+
+    // Basic validation
+    if (!jobId || typeof jobId !== 'string') {
+      errorResponse(res, {}, {}, 'Invalid Job ID provided', HTTP_STATUS.BAD_REQUEST);
+      return
     }
-    successResponse(res, job);
+
+    const job = await prisma.job.findUnique({
+      where: { id: jobId },
+      include: {
+        jobRole: true,
+        country: true,
+        jobType: true,
+        project: true,
+        employmentType: true,
+        workingCondition: true,
+        currentStatus: true,
+        jobSkills: {
+          include: { skill: true, skillLevel: true}
+        },
+        jobDetails: {
+          include: {
+            jobDetailQualifications: {
+              include: {
+                qualification: true
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (!job) {
+       errorResponse(res, {}, {}, 'Job not found', HTTP_STATUS.NOT_FOUND);
+       return
+    }
+
+     successResponse(res, job, {}, "Fetched!", HTTP_STATUS.OK);
+     return
   } catch (error) {
-    errorResponse(res, {}, error, 'Something Went Wrong!', 500);
+    console.error("Error in getJobById:", error);
+     errorResponse(res, {}, error, 'Something Went Wrong!', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+     return
   }
 };
 
@@ -368,9 +401,11 @@ export const updateJob = async (req: Request, res: Response) => {
     
       if (existingDetail) {
         // Delete existing qualifications mapping
-        await prisma.jobDetailQualification.deleteMany({
-          where: { jobDetailId: existingDetail.id },
-        });
+        if (minQualificationIds.length > 0) {
+          await prisma.jobDetailQualification.deleteMany({
+            where: { jobDetailId: existingDetail.id },
+          });
+        }
     
         // Create new qualifications mapping
         const qualificationsData = minQualificationIds.map((qualificationId: string) => ({

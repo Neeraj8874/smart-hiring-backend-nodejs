@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+<head>
+  {{{inlineStyles}}}
+</head>
+<body>
+
+  <img src="data:image/png;base64,{{logo}}" class="logo-top" />
+
+  <div class="meta-block">
+    <div><strong>Job Title:</strong> {{jobRole}}</div>
+
+    {{#if project}}
+      <div><strong>Project:</strong> {{project}}</div>
+    {{/if}}
+
+    <div><strong>Location:</strong> {{country}} ({{jobType}})</div>
+
+    {{#if employmentType}}
+      <div><strong>Employment Type:</strong> {{employmentType}}</div>
+    {{/if}}
+
+    {{#if workingCondition}}
+      <div><strong>Working Condition:</strong> {{workingCondition}}</div>
+    {{/if}}
+
+    {{#if qualifications}}
+      <div><strong>Education:</strong> {{qualifications}}</div>
+    {{/if}}
+
+    {{#if minSalary}}
+      {{#if maxSalary}}
+        <div><strong>Salary:</strong> {{currencySymbol}}{{minSalary}} to {{currencySymbol}}{{maxSalary}}</div>
+      {{else}}
+        <div><strong>Salary:</strong> From {{currencySymbol}}{{minSalary}}</div>
+      {{/if}}
+    {{else if maxSalary}}
+      <div><strong>Salary:</strong> Up to {{currencySymbol}}{{maxSalary}}</div>
+    {{/if}}
+  </div>
+
+  {{#if jobSummary}}
+    <div class="section-title">Job Summary :</div>
+    <p>{{{jobSummary}}}</p>
+  {{/if}}
+
+  {{#if primarySkills.length}}
+    <div class="section-title">Primary Skills :</div>
+    <ul class="list">
+      {{#each primarySkills}}
+        {{#if isExpert}}
+          <li>{{minExp}} or above years experience in {{name}}</li>
+        {{else}}
+          <li>{{minExp}} to {{maxExp}} years experience in {{name}}</li>
+        {{/if}}
+      {{/each}}
+    </ul>
+  {{/if}}
+
+  {{#if secondarySkills.length}}
+    <div class="section-title">Secondary Skills :</div>
+    <ul class="list">
+      {{#each secondarySkills}}
+        <li>{{minExp}} to {{maxExp}} years experience in {{name}}</li>
+      {{/each}}
+    </ul>
+  {{/if}}
+
+  <!-- <div class="page-break second-page-top-margin"></div> -->
+
+  {{#if whyJoinUs}}
+    <div class="section-title">About VRIZE :</div>
+    <p>{{whyJoinUs}}</p>
+  {{/if}}
+
+  <!-- <div class="footer">
+    © VRIZE | This is a system-generated document.
+  </div> -->
+
+</body>
+</html>

@@ -104,7 +104,7 @@ model Job {
   jobStatuses        JobStatus[]    @relation("JobToStatuses") // history
   currentStatus      JobStatus?     @relation("CurrentJobStatus", fields: [currentStatusId], references: [id]) // current
   currentStatusId    String?
-  jobDetails         JobDetail[] // ← relation to dynamic fields
+  jobDetails         JobDetail? // ← relation to dynamic fields
 
   jobRole          JobRole           @relation(fields: [jobRoleId], references: [id])
   country          Country           @relation(fields: [countryId], references: [id])
@@ -271,7 +271,7 @@ enum SkillType {
 
 model JobRole {
   id        String   @id @default(uuid())
-  title     String   @unique
+  name     String   @unique
   isActive  Boolean  @default(true) @map("is_active")
   jobs      Job[]
   createdAt DateTime @default(now()) @map("created_at")
@@ -295,7 +295,7 @@ model Country {
 
 model JobType {
   id        String   @id @default(uuid())
-  type      String   @unique
+  name      String   @unique
   isActive  Boolean  @default(true) @map("is_active")
   jobs      Job[]
   createdAt DateTime @default(now()) @map("created_at")
@@ -341,11 +341,4 @@ enum JobStatusValue {
   DRAFT
   OPEN
   CLOSED
-}
-
-enum DetailType {
-  STRING
-  NUMBER
-  BOOLEAN
-  ARRAY
 }
