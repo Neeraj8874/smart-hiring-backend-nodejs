@@ -1,0 +1,21 @@
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Image Tag'     
+        required: true
+        default: 'latest'
+name: Deploy on EC2
+
+jobs:
+  deploy-to-ec2:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to EC2 via SSH
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_PEM }}
+          script: |
+           sudo bash -c "cd ~/smart-hiring-be && chmod +x deploy.sh && ./deploy.sh ${{ github.event.inputs.tag }}"
