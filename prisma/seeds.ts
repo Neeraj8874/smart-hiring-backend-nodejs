@@ -144,7 +144,7 @@ async function main() {
 
 
   // Roles
-  const roles = ['TA', 'TA_ADMIN', 'HIRING_MANAGER', 'SUPER_ADMIN', 'EXECUTIVE'];
+  const roles = ['TALENT_ACQUISITION', 'HIRING_MANAGER', 'ADMIN_IT', 'SUPERADMIN', 'LEADERSHIP'];
   for (const role of roles) {
     await prisma.role.upsert({
       where: { name: role as any },

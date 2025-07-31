@@ -5,6 +5,8 @@ import { successResponse, errorResponse } from '../utils/response';
 import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
+import { HTTP_STATUS } from '../constants/statusCodes';
+import { JOB_MESSAGES } from '../constants/messages';
 const FormData = require('form-data');
 
 export const uploadCandidate = async (req: Request, res: Response) => {
@@ -66,7 +68,7 @@ export const uploadResumes = async (req: Request, res: Response) => {
       const { jobId } = req.body;
   
       if (!jobId) {
-        errorResponse(res, {}, {}, 'countryId, projectId, and jobId are required', 400);
+        errorResponse(res, {}, {}, 'jobId are required', HTTP_STATUS.BAD_REQUEST);
         return;
       }
 
@@ -77,7 +79,7 @@ export const uploadResumes = async (req: Request, res: Response) => {
       });
   
       if (!job) { 
-        errorResponse(res, {}, {}, 'Job not found', 404)
+        errorResponse(res, {}, {}, JOB_MESSAGES.JOB_NOT_FOUND, HTTP_STATUS.NOT_FOUND)
         return;
       }
 
