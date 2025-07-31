@@ -1,11 +1,9 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db';
 import { successResponse, errorResponse } from '../utils/response';
-import path from 'path';
-import fs from 'fs';
-import { JOB_MESSAGES } from '../constants/messages';
+import { AUTH_MESSAGES, JOB_MESSAGES } from '../constants/messages';
 import { HTTP_STATUS } from '../constants/statusCodes';
-import { JobStatus } from '../constants/enums';
+import { JobStatusValue } from '@prisma/client';
 
 
 // CREATE
@@ -21,6 +19,11 @@ export const createJob = async (req: Request, res: Response) => {
   try {
 
     const userId = req.user?.id
+
+    if (!userId) {
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
+      return;
+    }
 
     // Validate foreign keys exist
     const [jobRole, jobType, project, country] = await Promise.all([
@@ -63,7 +66,7 @@ export const createJob = async (req: Request, res: Response) => {
      // Step 2: Create JobStatus entry with "Draft"
      const jobStatus = await prisma.jobStatus.create({
       data: {
-        status: JobStatus.DRAFT,
+        status: JobStatusValue.DRAFT,
         jobId: job.id,
         createdById: userId,
         updatedById: userId,
@@ -241,7 +244,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
           ...(status
             ? {
                 currentStatus: {
-                  status: status as JobStatus,
+                  status: status as JobStatusValue,
                 },
               }
             : {}),
@@ -258,7 +261,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
           ...(status
             ? {
                 currentStatus: {
-                  status: status as JobStatus,
+                  status: status as JobStatusValue,
                 },
               }
             : {}),
@@ -341,6 +344,11 @@ export const getJobById = async (req: Request, res: Response) => {
 export const updateJob = async (req: Request, res: Response) => {
   const jobId = req.params.id;
   const {
+    jobRoleId, 
+    jobTypeId, 
+    projectId, 
+    countryId, 
+    isTestRequired,
     skills,
     description,
     descriptionUrl,
@@ -358,9 +366,53 @@ export const updateJob = async (req: Request, res: Response) => {
   try {
     const job = await prisma.job.findUnique({ where: { id: jobId } });
     if (!job) {
-       errorResponse(res, {}, {}, 'Job not found', 404);
+       errorResponse(res, {}, {}, JOB_MESSAGES.JOB_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
        return
     }
+
+      // Validate JobRole ID
+      if (jobRoleId) {
+        const jobRoleExists = await prisma.jobRole.findUnique({
+          where: { id: jobRoleId }
+        });
+        if (!jobRoleExists) {
+          errorResponse(res, {}, {}, 'Invalid jobRoleId', HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+      }
+
+      // Validate JobType ID
+      if (jobTypeId) {
+        const jobTypeExists = await prisma.jobType.findUnique({
+          where: { id: jobTypeId }
+        });
+        if (!jobTypeExists) {
+          errorResponse(res, {}, {}, 'Invalid jobTypeId', HTTP_STATUS.BAD_REQUEST);
+          return;
+        } 
+      }
+
+      // Validate Country ID
+      if (countryId) {
+        const countryExists = await prisma.country.findUnique({
+          where: { id: countryId }
+        });
+        if (!countryExists) {
+          errorResponse(res, {}, {}, 'Invalid countryId', HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+      }
+
+      // Validate Project ID
+      if (projectId) {
+        const projectExists = await prisma.project.findUnique({
+          where: { id: projectId }
+        });
+        if (!projectExists) {
+          errorResponse(res, {}, {}, 'Invalid projectId', HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+      }
 
     // Validate Employment Type ID
     if (employmentTypeId) {
@@ -368,7 +420,7 @@ export const updateJob = async (req: Request, res: Response) => {
         where: { id: employmentTypeId },
       });
       if (!employmentTypeExists) {
-         errorResponse(res, {}, {}, 'Invalid employmentTypeId', 400);
+         errorResponse(res, {}, {}, 'Invalid employmentTypeId', HTTP_STATUS.BAD_REQUEST);
          return
       }
     }
@@ -379,7 +431,7 @@ export const updateJob = async (req: Request, res: Response) => {
         where: { id: workingConditionId },
       });
       if (!workingConditionExists) {
-         errorResponse(res, {}, {}, 'Invalid workingConditionId', 400);
+         errorResponse(res, {}, {}, 'Invalid workingConditionId', HTTP_STATUS.BAD_REQUEST);
          return
       }
     }
@@ -451,6 +503,11 @@ export const updateJob = async (req: Request, res: Response) => {
     if (jobSummary !== undefined) updateData.jobSummary = jobSummary;
     if (employmentTypeId !== undefined) updateData.employmentTypeId = employmentTypeId;
     if (workingConditionId !== undefined) updateData.workingConditionId = workingConditionId;
+    if (jobRoleId !== undefined) updateData.jobRoleId = jobRoleId;
+    if (jobTypeId !== undefined) updateData.jobTypeId = jobTypeId;
+    if (countryId !== undefined) updateData.countryId = countryId;
+    if (projectId !== undefined) updateData.projectId = projectId;
+    if (isTestRequired !== undefined) updateData.isTestRequired = isTestRequired;
 
     // Update jobSkills if skills are provided
     if (Array.isArray(skills)) {
@@ -577,102 +634,102 @@ export const updateJob = async (req: Request, res: Response) => {
 // };
 
 // DELETE
-export const deleteJob = async (req: Request, res: Response) => {
-  try {
-    await prisma.job.delete({ where: { id: parseInt(req.params.id) } });
-    successResponse(res, {}, {}, 'Job deleted', 200);
-  } catch (error) {
-    errorResponse(res, {}, error, 'Failed to delete job', 500);
-  }
-};
+// export const deleteJob = async (req: Request, res: Response) => {
+//   try {
+//     await prisma.job.delete({ where: { id: parseInt(req.params.id) } });
+//     successResponse(res, {}, {}, 'Job deleted', 200);
+//   } catch (error) {
+//     errorResponse(res, {}, error, 'Failed to delete job', 500);
+//   }
+// };
 
 // Uplaod Job Description
-export const uploadJobDescriptions = async (req: Request, res: Response) => {
-  try {
-    const jobId = req.params.jobId;
-    const files = req.files as Express.Multer.File[];
+// export const uploadJobDescriptions = async (req: Request, res: Response) => {
+//   try {
+//     const jobId = req.params.jobId;
+//     const files = req.files as Express.Multer.File[];
 
-    if (!files || files.length === 0) {
-      errorResponse(res, {}, {}, 'No JD files uploaded', 400);
-      return
-    }
+//     if (!files || files.length === 0) {
+//       errorResponse(res, {}, {}, 'No JD files uploaded', 400);
+//       return
+//     }
 
-    // Ensure job exists
-    const job = await prisma.job.findUnique({ where: { id: jobId } });
-    if (!job) {
-      errorResponse(res, {}, {}, 'Job not found', 404);
-      return
-    }
+//     // Ensure job exists
+//     const job = await prisma.job.findUnique({ where: { id: jobId } });
+//     if (!job) {
+//       errorResponse(res, {}, {}, 'Job not found', 404);
+//       return
+//     }
 
-    const relativePaths = files.map(file => {
-      const relativePath = path.join('uploads', 'JobDescriptions', jobId, file.filename);
-      return relativePath.replace(/\\/g, '/'); // ensure forward slashes
+//     const relativePaths = files.map(file => {
+//       const relativePath = path.join('uploads', 'JobDescriptions', jobId, file.filename);
+//       return relativePath.replace(/\\/g, '/'); // ensure forward slashes
 
-    });
+//     });
 
-    // Append to existing descriptionUrl list
-    await prisma.job.update({
-      where: { id: jobId },
-      data: {
-        descriptionUrl: {
-          push: relativePaths,
-        },
-      },
-    });
+//     // Append to existing descriptionUrl list
+//     await prisma.job.update({
+//       where: { id: jobId },
+//       data: {
+//         descriptionUrl: {
+//           push: relativePaths,
+//         },
+//       },
+//     });
 
-    successResponse(res, { jobId, jdUrls: relativePaths }, {}, 'Job Descriptions uploaded successfully');
-    return;
-  } catch (error) {
-    console.log(error)
-    errorResponse(res, {}, error, 'Upload failed');
-    return;
-  }
-};
+//     successResponse(res, { jobId, jdUrls: relativePaths }, {}, 'Job Descriptions uploaded successfully');
+//     return;
+//   } catch (error) {
+//     console.log(error)
+//     errorResponse(res, {}, error, 'Upload failed');
+//     return;
+//   }
+// };
 
 // Delete Job Description
-export const deleteJobDescription = async (req: Request, res: Response) => {
-  try {
-    const { jobId } = req.params;
-    const { filename } = req.body;
+// export const deleteJobDescription = async (req: Request, res: Response) => {
+//   try {
+//     const { jobId } = req.params;
+//     const { filename } = req.body;
 
-    if (!filename) {
-      errorResponse(res, {}, {}, 'Filename is required', 400);
-      return;
-    }
+//     if (!filename) {
+//       errorResponse(res, {}, {}, 'Filename is required', 400);
+//       return;
+//     }
 
-    // Get the job
-    const job = await prisma.job.findUnique({ where: { id: jobId } });
+//     // Get the job
+//     const job = await prisma.job.findUnique({ where: { id: jobId } });
 
-    if (!job) {
-      errorResponse(res, {}, {}, 'Job not found', 404);
-      return;
-    }
+//     if (!job) {
+//       errorResponse(res, {}, {}, 'Job not found', 404);
+//       return;
+//     }
 
-    const fullPath = path.join(__dirname, '../uploads/JobDescription', jobId, filename);
-    const relativePath = path.join('uploads', 'JobDescription', jobId, filename).replace(/\\/g, '/');
+//     const fullPath = path.join(__dirname, '../uploads/JobDescription', jobId, filename);
+//     const relativePath = path.join('uploads', 'JobDescription', jobId, filename).replace(/\\/g, '/');
 
-    if (!job.descriptionUrl.includes(relativePath)) {
-      errorResponse(res, {}, {}, 'File not associated with this job', 400);
-      return;
-    }
+//     if (!job.descriptionUrl.includes(relativePath)) {
+//       errorResponse(res, {}, {}, 'File not associated with this job', 400);
+//       return;
+//     }
 
-    // Delete file from filesystem
-    if (fs.existsSync(fullPath)) {
-      fs.unlinkSync(fullPath);
-    }
+//     // Delete file from filesystem
+//     if (fs.existsSync(fullPath)) {
+//       fs.unlinkSync(fullPath);
+//     }
 
-    // Remove path from descriptionUrl array
-    const updatedUrls = job.descriptionUrl.filter((url: any) => url !== relativePath);
+//     // Remove path from descriptionUrl array
+//     const updatedUrls = job.descriptionUrl.filter((url: any) => url !== relativePath);
 
-    await prisma.job.update({
-      where: { id: jobId },
-      data: {
-        descriptionUrl: updatedUrls,
-      },
-    });
+//     await prisma.job.update({
+//       where: { id: jobId },
+//       data: {
+//         descriptionUrl: updatedUrls,
+//       },
+//     });
 
-    successResponse(res, {}, 'Job Description deleted successfully');
-  } catch (error) {
-    errorResponse(res, error, 'Failed to delete JD file');
-  }
-};
+//     successResponse(res, {}, 'Job Description deleted successfully');
+//   } catch (error) {
+//     errorResponse(res, error, 'Failed to delete JD file');
+//   }
+// };
