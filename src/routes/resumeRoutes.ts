@@ -8,7 +8,7 @@ const router = express.Router();
 // const upload = multer({ dest: 'uploads/' });
 
 // router.post('/upload', upload.single('resume'), bulkUploadCandidates);
-router.post('/upload-resumes', verifyToken, resumeUpload, uploadResumes);
+router.post('/upload-resumes/:id', verifyToken, resumeUpload, uploadResumes);
 // router.post('/upload', verifyToken, upload.array('resume', 10), bulkUploadCandidates);
 
 export default router;

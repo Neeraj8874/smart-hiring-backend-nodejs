@@ -2,6 +2,7 @@
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
+import mime from 'mime-types';
 
 const s3 = new S3Client({
   region: process.env.AWS_REGION!,
@@ -26,11 +27,11 @@ export const uploadToS3 = async ({
   buffer,
   keyPrefix,
   fileName,
-  contentType = 'application/octet-stream',
   bucket = process.env.AWS_S3_BUCKET!,
 }: UploadParams): Promise<{ url: string; key: string }> => {
   const finalFileName = fileName || `${uuidv4()}.pdf`;
   const key = path.join(keyPrefix, finalFileName);
+  const contentType = mime.lookup(finalFileName) || 'application/octet-stream';
 
   const command = new PutObjectCommand({
     Bucket: bucket,
