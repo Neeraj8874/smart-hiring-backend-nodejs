@@ -1,13 +1,17 @@
 import express from 'express';
 import { verifyToken, isSuperAdmin } from '../middleware/authMiddleware';
-import { createUser, getRoles, getUsers, resetUserPassword } from '../controllers/adminController';
+import { createRole, createUser, deleteRole, getRoles, getUsers, resetUserPassword, updateRole } from '../controllers/adminController';
 
 const router = express.Router();
 
 router.get('/users', verifyToken, getUsers);
 router.get('/users/:id', verifyToken, getUsers);
-router.get('/roles', getRoles);
+router.post('/users', verifyToken, isSuperAdmin, createUser);
+router.get('/roles', verifyToken, getRoles);
+router.post('/roles', verifyToken, createRole);
+router.put('/roles/:id', verifyToken, isSuperAdmin, updateRole);
+router.delete('/roles/:id', verifyToken, isSuperAdmin, deleteRole);
 router.patch('/users/:id/reset-password', verifyToken, isSuperAdmin, resetUserPassword);
-router.post('/users/create', verifyToken, isSuperAdmin, createUser);
+
 
 export default router;
