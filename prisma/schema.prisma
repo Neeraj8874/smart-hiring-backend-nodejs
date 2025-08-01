@@ -186,7 +186,6 @@ model CandidateJob {
   deletedAt       DateTime?             @map("deleted_at")
   isActive        Boolean               @default(true) @map("is_active")
 
-  @@unique([candidateId, jobId])
   @@map("candidate_jobs")
 }
 

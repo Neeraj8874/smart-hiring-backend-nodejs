@@ -1,11 +1,32 @@
 import { Router } from 'express';
 import { exportCandidatesCsv, getAllCandidates } from '../controllers/candidateController';
 import { isSuperAdmin, verifyToken } from '../middleware/authMiddleware';
+import { resumeUpload } from '../middleware/multerMiddleware/multerResume';
+import { errorResponse } from '../utils/response';
+import { HTTP_STATUS } from '../constants/statusCodes';
+import multer from 'multer';
+import { uploadResumes } from '../controllers/resumeController';
 
 const router = Router();
 
-router.get('/get', verifyToken, getAllCandidates); // Paginated list
+router.get('/', verifyToken, getAllCandidates); // Paginated list
 router.get('/export', verifyToken, isSuperAdmin, exportCandidatesCsv);
+router.post('/resumes/upload/:id', (req, res, next) => {
+    resumeUpload(req, res, (err) => {
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return errorResponse(res, {}, {}, 'File too large. Maximum size is 10MB.', HTTP_STATUS.BAD_REQUEST);
+        }
+        if (err.code === 'LIMIT_FILE_COUNT') {
+          return errorResponse(res, {}, {}, 'Too many files. Maximum is 50 files.', HTTP_STATUS.BAD_REQUEST);
+        }
+      }
+      if (err) {
+        return errorResponse(res, {}, err, err.message, HTTP_STATUS.BAD_REQUEST);
+      }
+      next();
+    });
+  }, uploadResumes);
 // router.patch('/:id/archive', verifyToken, archiveCandidate);
 
 export default router;
