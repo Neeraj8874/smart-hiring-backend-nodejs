@@ -6,8 +6,8 @@ import { prisma } from '../config/db'; // Adjust based on your setup
 import { errorResponse, successResponse } from '../utils/response';
 import { isValidEmail, isValidPassword } from '../utils/validators';
 import { HTTP_STATUS } from '../constants/statusCodes';
-import { AUTH_MESSAGES } from '../constants/messages';
-import { error } from 'console';
+import { AUTH_MESSAGES, ERROR_MESSAGES } from '../constants/messages';
+import { RoleName } from '@prisma/client';
 
 // Login
 export const login = async (req: Request, res: Response): Promise<void> => {
@@ -21,9 +21,12 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     }
 
     // Fetch User if already exist
-    const user = await prisma.user.findUnique({ where: { email }, include: { loginAttempt: true } });
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: { loginAttempt: true, role: true },
+    })
 
-    // Return 404 if user does not exist
+    // Check if user does exist or not
     if (!user) {
       errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
       return;
@@ -110,39 +113,39 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     });
     
     const token = jwt.sign(
-      { id: user.id, role: user.role },
+      { id: user.id, role: user.role.name },
       process.env.JWT_SECRET!,
-      { expiresIn: '1d' }
+      { expiresIn: '7d' }
     );
 
     successResponse(res, { token }, {}, 'Login Successfully!', 200)
     // res.status(200).json({ token });
-  } catch (error) {
-    errorResponse(res, {}, error, 'Internal Server Error!', 500);
+  } catch (err) {
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 };
 
 // Signup
 export const signup = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, email, password, role = 'TA' } = req.body;
+    const { name, email, password, role = RoleName.TALENT_ACQUISITION } = req.body;
 
     // Validate Email ID
     if (!email || !isValidEmail(email)) {
-      errorResponse(res, {}, {}, 'Invalid email address', 400);
+      errorResponse(res, {}, {}, AUTH_MESSAGES.INVALID_EMAIL_ID, HTTP_STATUS.BAD_REQUEST);
       return;
     }
 
     const doesUserExist = await prisma.user.findUnique({ where: { email } });
 
     if (doesUserExist) {
-      errorResponse(res, {}, {}, 'User Already Exist!', 400);
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_EXIST, HTTP_STATUS.BAD_REQUEST);
       return;
     }
 
     // Validate Password
     if (!password || !isValidPassword(password)) {
-      errorResponse(res, {}, {}, 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.', 400);
+      errorResponse(res, {}, {}, AUTH_MESSAGES.INVALID_PASSWORD, HTTP_STATUS.BAD_REQUEST);
       return;
     }
 
@@ -152,7 +155,7 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
     });
 
     if (!roleRecord) {
-      errorResponse(res, {}, {}, `Role '${role}' does not exist`, 400);
+      errorResponse(res, {}, {}, `Role '${role}' does not exist`, HTTP_STATUS.BAD_REQUEST);
       return
     }
 
@@ -175,13 +178,13 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
     const token = jwt.sign(
       { id: user.id, role: user.role },
       process.env.JWT_SECRET!,
-      { expiresIn: '1d' }
+      { expiresIn: '7d' }
     );
 
-    successResponse(res, { token }, {}, 'User Created Successfully!', 201);
+    successResponse(res, { token }, {}, 'User Created Successfully!', HTTP_STATUS.OK);
   } catch (err) {
     console.error('Create user error:', err);
-    errorResponse(res, {}, err, 'Internal Server Error!', 500);
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -198,14 +201,14 @@ export const getUserDetails = async (req: Request, res: Response): Promise<void>
         email: true,
         role: {
           select: {
-            name: true, // This comes from the Role table (e.g., TA, SUPER_ADMIN, etc.)
+            name: true, // This comes from the Role table (e.g., TA, SUPERADMIN, etc.)
           },
         },
       },
     });
-    successResponse(res, user, {}, 'User Details Fetched Successfully!', 200)
+    successResponse(res, user, {}, 'User Details Fetched Successfully!', HTTP_STATUS.OK)
   } catch (err) {
-    errorResponse(res, {}, err, 'Internal Server Error!', 500)
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
   }
 }
 
@@ -250,7 +253,7 @@ export const forgotPassword = async (req: Request, res: Response) => {
         successResponse(res, {}, {}, 'If the email is registered, a password reset link has been sent.', HTTP_STATUS.OK)
         return
     } catch (err) {
-        errorResponse(res, {}, err, 'Internal Server Error!', HTTP_STATUS.INTERNAL_SERVER_ERROR)
+        errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
     }
   };
 
@@ -271,13 +274,13 @@ export const forgotPassword = async (req: Request, res: Response) => {
   
     // Check if token record exist or not
     if (!tokenRecord || tokenRecord.expiresAt < new Date()) {
-       errorResponse(res, {}, {}, 'Reset link is invalid or has expired.', 400)
+       errorResponse(res, {}, {}, 'Reset link is invalid or has expired.', HTTP_STATUS.BAD_REQUEST)
        return;
     }
 
      // Validate Password
      if (!newPassword || !isValidPassword(newPassword)) {
-        errorResponse(res, {}, {}, 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.', 400);
+        errorResponse(res, {}, {}, AUTH_MESSAGES.INVALID_PASSWORD, HTTP_STATUS.BAD_REQUEST);
         return;
       }
 
@@ -294,6 +297,6 @@ export const forgotPassword = async (req: Request, res: Response) => {
         successResponse(res, {}, {}, 'Password reset successfully', HTTP_STATUS.OK)
         return;
     } catch (err) {
-        errorResponse(res, {}, err, 'Internal Server Error!', HTTP_STATUS.INTERNAL_SERVER_ERROR)
+        errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
     }
   };

@@ -3,41 +3,12 @@ import { Request, Response } from 'express';
 import { prisma } from '../config/db';
 import { successResponse, errorResponse } from '../utils/response';
 import fs from 'fs';
-import path from 'path';
-import axios from 'axios';
+import { HTTP_STATUS } from '../constants/statusCodes';
+import { ERROR_MESSAGES, JOB_MESSAGES } from '../constants/messages';
+import { uploadToS3 } from '../services/S3UploadService';
+import { parseFileWithOCR } from '../services/ocrService';
 const FormData = require('form-data');
 
-export const uploadCandidate = async (req: Request, res: Response) => {
-  try {
-    const {
-      firstName,
-      lastName,
-      email,
-      phone,
-      skills,
-      resumeUrl,
-      jobId,
-    } = req.body;
-
-    const candidate = await prisma.candidate.create({
-      data: {
-        firstName,
-        lastName,
-        email,
-        phone,
-        skills,
-        resumeUrl,
-        job: {
-          connect: { id: jobId },
-        },
-      },
-    });
-
-    successResponse(res, candidate, 'Candidate uploaded successfully');
-  } catch (error) {
-    errorResponse(res, error, 'Failed to upload candidate');
-  }
-};
 
 export const bulkUploadCandidates = async (req: Request, res: Response) => {
     try {
@@ -60,96 +31,398 @@ export const bulkUploadCandidates = async (req: Request, res: Response) => {
 };
 
 // Upload Resumes and Fetch Details
+// export const uploadResumess = async (req: Request, res: Response) => {
+//     try {
+//       const files = req.files as Express.Multer.File[];
+//       const jobId = req.params.id;
+  
+//       if (!jobId) {
+//         errorResponse(res, {}, {}, 'jobId required!', HTTP_STATUS.BAD_REQUEST);
+//         return;
+//       }
+
+//         // ✅ Get Job Details for folder structure
+//       const job = await prisma.job.findUnique({
+//         where: { id: jobId },
+//         include: { country: true, project: true },
+//       });
+  
+//       if (!job) { 
+//         errorResponse(res, {}, {}, JOB_MESSAGES.JOB_NOT_FOUND, HTTP_STATUS.NOT_FOUND)
+//         return;
+//       }
+
+//         const now = new Date();
+//         const year = now.getFullYear().toString();
+//         const month = `${now.getMonth() + 1}`.padStart(2, '0');
+//         const country = job.country.name.replace(/\s+/g, '_');
+//         const project = job.project.name.replace(/\s+/g, '_');
+
+//       // const finalFolderPath = path.join(
+//       //   __dirname,
+//       //   '../../uploads/resumes',
+//       //   year,
+//       //   month,
+//       //   country,
+//       //   project
+//       // );
+
+//         // fs.mkdirSync(finalFolderPath, { recursive: true });
+  
+//       const candidates: any[] = [];
+  
+//       for (const file of files) {
+  
+//         // const targetPath = path.join(finalFolderPath, file.originalname);
+//         // fs.renameSync(file.path, targetPath); // Move file from temp to final location
+//         const filePath = file.path;
+//         const fileBuffer = fs.readFileSync(filePath); // ✅ Read as Buffer
+
+//         const { url } = await uploadToS3({
+//           buffer: fileBuffer,
+//           keyPrefix: `resumes/${year}/${month}/${country}/${project}/`,
+//           fileName: file.originalname,
+//         });
+        
+  
+//         // Send to Python microservice
+//         // const form = new FormData();
+//         // form.append('resume', fs.createReadStream(targetPath), file.originalname);
+  
+//         // const parsedResponse = await axios.post(
+//         //   'http://localhost:5000/parse-resume',
+//         //   form,
+//         //   { headers: form.getHeaders() }
+//         // );
+
+
+  
+//         const parsed = await parseFileWithOCR(filePath)
+  
+//         if (parsed.success && parsed?.data?.email) {
+//           const { name, email, phone, skills } = parsed.data
+//           const [firstName, ...rest] = name?.split(' ') ?? ['Unknown'];
+//           const lastName = rest.join(' ') || 'N/A';
+
+//           const candidateEmailExists = await prisma.candidate.findUnique({
+//             where: { email }
+//           })
+
+//           let candidate;
+
+//           if (!candidateEmailExists) {
+//             candidate = await prisma.candidate.create({
+//               data: {
+//                 firstName,
+//                 lastName,
+//                 email,
+//                 phone,
+//               },
+//             });
+//           } else {
+//             candidate = candidateEmailExists;
+//           }
+
+//           const existingCandidateJob = await prisma.candidateJob.findUnique({
+//             where: {
+//               candidateId_jobId: {
+//                 candidateId: candidate.id,
+//                 jobId,
+//               },
+//             },
+//           });
+
+//           let candidateJob;
+          
+//           if (!existingCandidateJob) {
+//             candidateJob = await prisma.candidateJob.create({
+//               data: {
+//                 candidateId: candidate.id,
+//                 jobId,
+//               },
+//             });
+
+//           } else {
+//             candidateJob = await prisma.candidateJob.update({
+//               data: {
+
+//               }
+//             })
+//           }
+
+//           const candidateResume = await prisma.candidateResume.create({
+//             data: {
+//               candidateJobId: candidateJob.id,
+//               resumeUrl: url,
+//               parsedData: parsed.data,
+//             },
+//           });
+        
+//           fs.unlinkSync(filePath); 
+  
+//           candidates.push(candidate, );
+//         } else {
+//           console.error(`Parsing failed for ${file.originalname}:`, parsed);
+//         }
+//       }
+
+//         successResponse(res, candidates, {}, 'Resumes processed and candidates created', HTTP_STATUS.OK);
+//         return
+//     } catch (error) {
+//       console.error('Upload failed:', error);
+//         errorResponse(res, {}, error, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
+//         return
+//     }
+//   };
+
+  // Upload Resumes and Fetch Details
 export const uploadResumes = async (req: Request, res: Response) => {
-    try {
-      const files = req.files as Express.Multer.File[];
-      const { jobId } = req.body;
-  
-      if (!jobId) {
-        errorResponse(res, {}, {}, 'countryId, projectId, and jobId are required', 400);
-        return;
-      }
+  try {
+    const files = req.files as Express.Multer.File[];
+    const jobId = req.params.id;
 
-        // ✅ Get Job Details for folder structure
-      const job = await prisma.job.findUnique({
-        where: { id: jobId },
-        include: { country: true, project: true },
-      });
-  
-      if (!job) { 
-        errorResponse(res, {}, {}, 'Job not found', 404)
-        return;
-      }
+    if (!jobId) {
+      errorResponse(res, {}, {}, 'jobId required!', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
 
-        const now = new Date();
-        const year = now.getFullYear().toString();
-        const month = `${now.getMonth() + 1}`.padStart(2, '0');
-        const country = job.country.name.replace(/\s+/g, '_');
-        const project = job.project.name.replace(/\s+/g, '_');
+    if (!files || files.length === 0) {
+      errorResponse(res, {}, {}, 'No files uploaded!', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
 
-      
-      const finalFolderPath = path.join(
-        __dirname,
-        '../../uploads/resumes',
-        year,
-        month,
-        country,
-        project
-      );
+    // ✅ Get Job Details for folder structure
+    const job = await prisma.job.findUnique({
+      where: { id: jobId },
+      include: { 
+        country: true, 
+        project: true,
+        jobRole: true 
+      },
+    });
 
-        fs.mkdirSync(finalFolderPath, { recursive: true });
-  
-      const candidates: any[] = [];
-  
-      for (const file of files) {
-  
-        const targetPath = path.join(finalFolderPath, file.originalname);
-        fs.renameSync(file.path, targetPath); // Move file from temp to final location
-  
-        // Send to Python microservice
-        const form = new FormData();
-        form.append('resume', fs.createReadStream(targetPath), file.originalname);
-  
-        const parsedResponse = await axios.post(
-          'http://localhost:5000/parse-resume',
-          form,
-          { headers: form.getHeaders() }
-        );
-  
-        const parsed = parsedResponse.data;
-  
-        if (parsed.status === 'success') {
+    if (!job) { 
+      errorResponse(res, {}, {}, JOB_MESSAGES.JOB_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
+      return;
+    }
+
+    const now = new Date();
+    const year = now.getFullYear().toString();
+    const month = `${now.getMonth() + 1}`.padStart(2, '0');
+    const country = job.country.name.replace(/\s+/g, '_');
+    const project = job.project.name.replace(/\s+/g, '_');
+    const jobRole = job.jobRole.name.replace(/\s+/g, '_');
+
+    const candidates: any[] = [];
+    const errors: any[] = [];
+
+    for (const file of files) {
+      try {
+        const filePath = file.path;
+        const fileBuffer = fs.readFileSync(filePath);
+
+        // Upload to S3
+        const { url } = await uploadToS3({
+          buffer: fileBuffer,
+          keyPrefix: `resumes/${year}/${month}/${country}/${project}/${jobRole}/`,
+          fileName: file.originalname,
+        });
+
+        // Parse resume with OCR
+        const parsed = await parseFileWithOCR(filePath);
+
+        if (parsed.success && parsed?.data?.email) {
           const { name, email, phone, skills } = parsed.data;
           const [firstName, ...rest] = name?.split(' ') ?? ['Unknown'];
           const lastName = rest.join(' ') || 'N/A';
-  
-          const candidate = await prisma.candidate.create({
-            data: {
-              firstName,
-              lastName,
-              email,
-              phone,
-              skills,
-              resumeUrl: targetPath,
-              job: {
-                connect: {
-                  id: jobId, // use jobId here
-                },
-              },
-            },
-          });
-  
-          candidates.push(candidate);
-        } else {
-          console.error(`Parsing failed for ${file.originalname}:`, parsed.message);
-        }
-      }
 
-        successResponse(res, candidates, 'Resumes processed and candidates created');
-        return
-    } catch (error) {
-      console.error('Upload failed:', error);
-        errorResponse(res, error, 'Resume upload or parsing failed');
-        return
+          // Start a transaction for data consistency
+          const result = await prisma.$transaction(async (tx) => {
+            // Check if candidate with this email already exists
+            let candidate = await tx.candidate.findUnique({
+              where: { email }
+            });
+
+            if (!candidate) {
+              // Create new candidate if doesn't exist
+              candidate = await tx.candidate.create({
+                data: {
+                  firstName,
+                  lastName,
+                  email,
+                  phone: phone || null,
+                },
+              });
+            } else {
+              // Update existing candidate with latest information
+              candidate = await tx.candidate.update({
+                where: { id: candidate.id },
+                data: {
+                  firstName,
+                  lastName,
+                  phone: phone || candidate.phone, // Keep existing phone if new one is empty
+                  updatedAt: new Date(),
+                },
+              });
+            }
+
+            // Check if there's an existing active candidateJob for this candidate and job
+            const existingCandidateJob = await tx.candidateJob.findFirst({
+              where: {
+                candidateId: candidate.id,
+                jobId,
+                isActive: true,
+              },
+            });
+
+            let candidateJob;
+
+            if (existingCandidateJob) {
+              // Mark existing candidateJob as inactive
+              await tx.candidateJob.update({
+                where: { id: existingCandidateJob.id },
+                data: {
+                  isActive: false,
+                  updatedAt: new Date(),
+                },
+              });
+
+              // Create new candidateJob
+              candidateJob = await tx.candidateJob.create({
+                data: {
+                  candidateId: candidate.id,
+                  jobId,
+                  status: 'Applied',
+                  isActive: true,
+                },
+              });
+            } else {
+              // Create new candidateJob if none exists
+              candidateJob = await tx.candidateJob.create({
+                data: {
+                  candidateId: candidate.id,
+                  jobId,
+                  status: 'Applied',
+                  isActive: true,
+                },
+              });
+            }
+
+            // Create candidate resume record
+            const candidateResume = await tx.candidateResume.create({
+              data: {
+                candidateJobId: candidateJob.id,
+                resumeUrl: url,
+                parsedData: parsed.data || {},
+                isActive: true,
+              },
+            });
+
+            return {
+              candidate,
+              candidateJob,
+              candidateResume,
+            };
+          });
+
+          // Clean up temp file
+          fs.unlinkSync(filePath);
+
+          // Add to successful candidates list
+          candidates.push({
+            ...result.candidate,
+            candidateJobId: result.candidateJob.id,
+            resumeUrl: url,
+            status: result.candidateJob.status,
+            parsedData: parsed.data,
+            fileName: file.originalname,
+          });
+
+        } else {
+          // Clean up temp file even if parsing failed
+          fs.unlinkSync(filePath);
+          
+          errors.push({
+            fileName: file.originalname,
+            error: 'Resume parsing failed or no email found',
+            details: parsed.error || 'Invalid resume format',
+          });
+
+          console.error(`Parsing failed for ${file.originalname}:`, parsed);
+        }
+
+      } catch (fileError) {
+        // Clean up temp file in case of error
+        try {
+          fs.unlinkSync(file.path);
+        } catch (unlinkError) {
+          console.error('Failed to delete temp file:', unlinkError);
+        }
+
+        errors.push({
+          fileName: file.originalname,
+          error: 'File processing failed',
+          details: fileError instanceof Error ? fileError.message : 'Unknown error',
+        });
+
+        console.error(`Processing failed for ${file.originalname}:`, fileError);
+      }
     }
-  };
+
+    // Prepare response
+    const responseData = {
+      processedFiles: files.length,
+      successfulCandidates: candidates.length,
+      failedFiles: errors.length,
+      candidates,
+      errors: errors.length > 0 ? errors : undefined,
+      jobInfo: {
+        id: job.id,
+        role: job.jobRole.name,
+        country: job.country.name,
+        project: job.project.name,
+      },
+    };
+
+    if (candidates.length > 0) {
+      successResponse(
+        res, 
+        responseData, 
+        {}, 
+        `Successfully processed ${candidates.length} out of ${files.length} resumes`, 
+        HTTP_STATUS.OK
+      );
+    } else {
+      errorResponse(
+        res, 
+        responseData, 
+        {}, 
+        'No resumes were successfully processed', 
+        HTTP_STATUS.BAD_REQUEST
+      );
+    }
+    
+  } catch (error) {
+    console.error('Upload failed:', error);
+    
+    // Clean up any remaining temp files
+    if (req.files) {
+      const files = req.files as Express.Multer.File[];
+      files.forEach(file => {
+        try {
+          fs.unlinkSync(file.path);
+        } catch (unlinkError) {
+          console.error('Failed to delete temp file:', unlinkError);
+        }
+      });
+    }
+
+    errorResponse(
+      res, 
+      {}, 
+      error, 
+      ERROR_MESSAGES.SOMETHING_WENT_WRONG, 
+      HTTP_STATUS.INTERNAL_SERVER_ERROR
+    );
+  }
+};

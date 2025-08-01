@@ -1,25 +1,14 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db';
 import { errorResponse, successResponse } from '../utils/response';
-import { JOB_MESSAGES } from '../constants/messages';
+import { AUTH_MESSAGES, JOB_MESSAGES } from '../constants/messages';
 import { HTTP_STATUS } from '../constants/statusCodes';
 import { whyJoinUs } from '../constants/data';
 import { generatePdfFromTemplate } from '../services/pdfGeneratorService';
 import path from 'path';
 import { uploadToS3 } from '../services/S3UploadService';
-import { JobStatus } from '../constants/enums';
+import { JobStatusValue } from '@prisma/client';
 
-// Utility to derive currency from country name
-const getCurrencyByCountry = (country: string): string => {
-  const currencyMap: Record<string, string> = {
-    India: 'INR',
-    USA: 'USD',
-    Canada: 'CAD',
-    Colombia: 'COP',
-    Serbia: 'RSD'
-  };
-  return currencyMap[country] || '';
-};
 
 export const getJobPreviewById = async (req: Request, res: Response) => {
   try {
@@ -180,7 +169,8 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
           workingConditionNote: jobDetail?.workingConditionNote ?? null,
           minSalary: jobDetail?.minSalary ?? null,
           maxSalary: jobDetail?.maxSalary ?? null,
-          currency: getCurrencyByCountry(job.country.name),
+          currency: job.country.currency,
+          currencySymbol: job.country.currencySymbol,
   
           qualifications:
             jobDetail?.jobDetailQualifications.map((q: any) => q.qualification.name) ?? [],
@@ -257,6 +247,11 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
          return
       }
 
+      if (!req.user?.id) {
+        errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND)
+        return;
+      }
+
   
       // Generate the PDF from HTML template
       const htmlTemplatePath = path.join(__dirname, '../templates/JD-template-basic.html');
@@ -270,13 +265,12 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
         buffer: pdfBuffer,
         keyPrefix: `job-descriptions/${year}/${jobId}/`,
         fileName,
-        contentType: 'application/pdf'
       });
 
      // 1. Create new JobStatus record
       const newStatus = await prisma.jobStatus.create({
         data: {
-          status: JobStatus.OPEN, // enum value from JobStatusValue
+          status: JobStatusValue.OPEN, // enum value from JobStatusValue
           isActive: true,
           jobId: jobId,
           createdById: req.user?.id,

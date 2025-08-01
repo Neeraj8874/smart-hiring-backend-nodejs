@@ -7,14 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum RoleName {
-  TA
-  TA_ADMIN
-  HIRING_MANAGER
-  SUPER_ADMIN
-  EXECUTIVE
-}
-
 model User {
   id                 String              @id @default(uuid())
   name               String
@@ -194,7 +186,6 @@ model CandidateJob {
   deletedAt       DateTime?             @map("deleted_at")
   isActive        Boolean               @default(true) @map("is_active")
 
-  @@unique([candidateId, jobId])
   @@map("candidate_jobs")
 }
 
@@ -341,4 +332,12 @@ enum JobStatusValue {
   DRAFT
   OPEN
   CLOSED
+}
+
+enum RoleName {
+  TALENT_ACQUISITION
+  HIRING_MANAGER
+  ADMIN_IT
+  SUPERADMIN
+  LEADERSHIP
 }

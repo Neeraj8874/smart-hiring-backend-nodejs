@@ -2,13 +2,14 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db';
 import { errorResponse } from '../utils/response';
-
-type UserRole = 'SUPER_ADMIN' | 'TA' | 'TA_ADMIN' | 'HIRING_MANAGER' | 'EXECUTIVE';
+import { HTTP_STATUS } from '../constants/statusCodes';
+import { AUTH_MESSAGES, ERROR_MESSAGES } from '../constants/messages';
+import { RoleName } from '@prisma/client';
 
 interface JwtPayload {
   id: string;
   email: string;
-  role: UserRole;
+  role: RoleName;
 }
 
 // Extend Request to include `user`
@@ -47,7 +48,7 @@ export const verifyToken = async(
     });
 
     if (!user) {
-      errorResponse(res, {}, {}, 'User Not Found!', 404);
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
       return;
     }
 
@@ -68,7 +69,7 @@ export const isSuperAdmin = async (
       const userId = (req.user as { id: string })?.id;
   
       if (!userId) {
-        errorResponse(res, {}, {}, 'Unauthorized: User ID missing', 401)
+        errorResponse(res, {}, {}, 'Unauthorized: User ID missing', HTTP_STATUS.UNAUTHORIZED)
         // res.status(401).json({ message: 'Unauthorized: User ID missing' });
         return;
       }
@@ -78,7 +79,7 @@ export const isSuperAdmin = async (
         include: { role: true },
       });
   
-      if (!user || user.role.name !== 'SUPER_ADMIN') {
+      if (!user || user.role.name !== RoleName.SUPERADMIN) {
         errorResponse(res, {}, {}, 'Only SuperAdmin allowed', 403)
         // res.status(403).json({ message: 'Only SuperAdmin allowed' });
         return;
@@ -87,12 +88,12 @@ export const isSuperAdmin = async (
       next();
     } catch (error) {
       console.error('isSuperAdmin error:', error);
-      errorResponse(res, {}, {}, 'Internal server error', 500)
+      errorResponse(res, {}, {}, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
     //   res.status(500).json({ message: 'Internal server error' });
     }
 };
 
-export const requireAuth = (allowedRoles: UserRole[]) => {
+export const requireAuth = (allowedRoles: RoleName[]) => {
   return (req: Request, res: Response, next: NextFunction): void => {
     const user = req.user;
 
