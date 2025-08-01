@@ -107,96 +107,96 @@ export const getAllCandidates = async (req: Request, res: Response) => {
               updatedAt: true,
             },
           },
-          // job: {
-          //   select: {
-          //     id: true,
-          //     description: true,
-          //     jobSummary: true,
-          //     isActive: true,
-          //     jobRole: {
-          //       select: {
-          //         id: true,
-          //         name: true,
-          //       },
-          //     },
-          //     jobType: {
-          //       select: {
-          //         id: true,
-          //         name: true,
-          //       },
-          //     },
-          //     country: {
-          //       select: {
-          //         id: true,
-          //         name: true,
-          //         currency: true,
-          //         currencySymbol: true,
-          //       },
-          //     },
-          //     project: {
-          //       select: {
-          //         id: true,
-          //         name: true,
-          //       },
-          //     },
-          //     employmentType: {
-          //       select: {
-          //         id: true,
-          //         name: true,
-          //       },
-          //     },
-          //     workingCondition: {
-          //       select: {
-          //         id: true,
-          //         name: true,
-          //       },
-          //     },
-          //     jobSkills: {
-          //       where: {
-          //         isActive: true,
-          //       },
-          //       select: {
-          //         id: true,
-          //         type: true,
-          //         skill: {
-          //           select: {
-          //             id: true,
-          //             name: true,
-          //           },
-          //         },
-          //         skillLevel: {
-          //           select: {
-          //             id: true,
-          //             name: true,
-          //             minExp: true,
-          //             maxExp: true,
-          //           },
-          //         },
-          //       },
-          //     },
-          //     jobDetails: {
-          //       select: {
-          //         id: true,
-          //         minSalary: true,
-          //         maxSalary: true,
-          //         workingConditionNote: true,
-          //         jobDetailQualifications: {
-          //           where: {
-          //             isActive: true,
-          //           },
-          //           select: {
-          //             qualification: {
-          //               select: {
-          //                 id: true,
-          //                 name: true,
-          //               },
-          //             },
-          //           },
-          //         },
-          //       },
-          //     },
-          //   },
-          // },
+          job: {
+            select: {
+              id: true,
+              description: true,
+              jobSummary: true,
+              isActive: true,
+              jobRole: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              jobType: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              country: {
+                select: {
+                  id: true,
+                  name: true,
+                  currency: true,
+                  currencySymbol: true,
+                },
+              },
+              project: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              employmentType: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              workingCondition: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              jobSkills: {
+                where: {
+                  isActive: true,
+                },
+                select: {
+                  id: true,
+                  type: true,
+                  skill: {
+                    select: {
+                      id: true,
+                      name: true,
+                    },
+                  },
+                  skillLevel: {
+                    select: {
+                      id: true,
+                      name: true,
+                      minExp: true,
+                      maxExp: true,
+                    },
+                  },
+                },
+              },
+              jobDetails: {
+                select: {
+                  id: true,
+                  minSalary: true,
+                  maxSalary: true,
+                  workingConditionNote: true,
+                  jobDetailQualifications: {
+                    where: {
+                      isActive: true,
+                    },
+                    select: {
+                      qualification: {
+                        select: {
+                          id: true,
+                          name: true,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
           resumes: {
             where: {
               isActive: true,
@@ -242,19 +242,19 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       appliedAt: candidateJob.createdAt,
       updatedAt: candidateJob.updatedAt,
       candidate: candidateJob.candidate,
-      // job: {
-      //   ...candidateJob.job,
-      //   skills: candidateJob.job?.jobSkills?.map(jobSkill => ({
-      //     id: jobSkill.skill.id,
-      //     name: jobSkill.skill.name,
-      //     type: jobSkill.type,
-      //     level: jobSkill.skillLevel,
-      //   })) || [],
-      //   qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map(jdq => ({
-      //     id: jdq.qualification.id,
-      //     name: jdq.qualification.name,
-      //   })) || [],
-      // },
+      job: {
+        ...candidateJob.job,
+        skills: candidateJob.job?.jobSkills?.map(jobSkill => ({
+          id: jobSkill.skill.id,
+          name: jobSkill.skill.name,
+          type: jobSkill.type,
+          level: jobSkill.skillLevel,
+        })) || [],
+        qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map(jdq => ({
+          id: jdq.qualification.id,
+          name: jdq.qualification.name,
+        })) || [],
+      },
       resumes: candidateJob.resumes,
       testReports: candidateJob.testReports,
       latestTestScore: candidateJob.testReports?.[0]?.score || null,
