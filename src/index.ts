@@ -1,7 +1,6 @@
 import express from 'express';
 import dotenv from 'dotenv';
 import authRoutes from './routes/authRoutes';
-import resumeRoutes from './routes/resumeRoutes';
 import jobRoutes from './routes/jobRoutes';
 import jobMetaRoutes from './routes/jobMetaRoutes';
 import candidateRoutes from './routes/candidateRoutes';
@@ -20,7 +19,6 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/api/jobs/meta', jobMetaRoutes);
-app.use('/api/resumes', resumeRoutes);
 app.use('/api/candidates', candidateRoutes);
 app.use('/api/admin', adminRoutes);
 
