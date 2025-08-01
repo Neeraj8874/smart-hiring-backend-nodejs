@@ -136,7 +136,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
       whereClause.jobSkills = {
         some: {
           ...(skillId ? { skillId: skillId as string } : {}),
-          ...(skillLevelId ? { levelId: skillLevelId as string } : {}),
+          ...(skillLevelId ? { skillLevelId: skillLevelId as string } : {}),
           ...(skillType ? { type: skillType as string } : {}),
           isActive: true,
         },
@@ -177,7 +177,17 @@ export const getAllJobs = async (req: Request, res: Response) => {
         { jobSummary: { contains: search as string, mode: 'insensitive' } },
         {
           jobRole: {
-            title: { contains: search as string, mode: 'insensitive' },
+            name: { contains: search as string, mode: 'insensitive' },
+          },
+        },
+        {
+          jobType: {
+            name: { contains: search as string, mode: 'insensitive' },
+          },
+        },
+        {
+          country: {
+            name: { contains: search as string, mode: 'insensitive' },
           },
         },
         {
@@ -195,7 +205,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
           },
         },
         {
-          jobDetail: {
+          jobDetails: {
             jobDetailQualifications: {
               some: {
                 qualification: {

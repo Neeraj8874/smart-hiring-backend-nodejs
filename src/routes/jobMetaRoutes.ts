@@ -18,14 +18,18 @@ interface CRUDController {
   create: RequestHandler;
   getAll: RequestHandler;
   update: RequestHandler;
-  delete: RequestHandler;
+  softDelete: RequestHandler;
+  hardDelete: RequestHandler;
+  restore: RequestHandler;
 }
 
 const defineRoutes = (base: string, controller: CRUDController) => {
   router.post(`/${base}`, verifyToken, controller.create);
   router.get(`/${base}`, verifyToken, controller.getAll);
   router.put(`/${base}/:id`, verifyToken, controller.update);
-  router.delete(`/${base}/:id`, verifyToken, controller.delete);
+  router.delete(`/${base}/:id`, verifyToken, controller.softDelete);
+  router.delete(`/${base}/:id/hard`, verifyToken, controller.hardDelete);
+  router.patch(`/${base}/:id/restore`, verifyToken, controller.restore);
 };
 
 defineRoutes('job-roles', jobRoleController);
