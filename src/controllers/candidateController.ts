@@ -12,17 +12,16 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       jobId,
       countryId,
       projectId,
-      skillIds, // Changed from 'skills' to 'skillIds' to match schema
+      skillIds,
       sortBy = 'createdAt',
       order = 'desc',
-      status, // Added status filter
+      status,
     } = req.query;
 
     const pageNumber = parseInt(page as string, 10);
     const pageSize = parseInt(limit as string, 10);
     const skip = (pageNumber - 1) * pageSize;
 
-    // Build the where clause for CandidateJob
     const candidateJobWhere: any = {
       isActive: true,
       deletedAt: null,
@@ -32,7 +31,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       },
     };
 
-    // 🔍 Search: firstName, lastName, or email
+    // 🔍 Search on candidate fields
     if (search) {
       candidateJobWhere.candidate.OR = [
         { firstName: { contains: search as string, mode: 'insensitive' } },
@@ -41,59 +40,68 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       ];
     }
 
-    // 🎯 Filter by job ID (UUID string, not number)
-    if (jobId) {
-      candidateJobWhere.jobId = jobId as string;
-    }
+    if (jobId) candidateJobWhere.jobId = jobId as string;
+    if (status) candidateJobWhere.status = status as string;
 
-    // 🎯 Filter by status
-    if (status) {
-      candidateJobWhere.status = status as string;
-    }
-
-    // 🌍 Filter by country/project through job relation
+    // 🌍 Job relation filters
     if (countryId || projectId || skillIds) {
-      candidateJobWhere.job = {};
-      
+      candidateJobWhere.job = {
+        isActive: true,
+      };
+
       if (countryId) {
-        candidateJobWhere.job.countryId = countryId as string; // UUID string
-      }
-      
-      if (projectId) {
-        candidateJobWhere.job.projectId = projectId as string; // UUID string
+        candidateJobWhere.job.countryId = countryId as string;
       }
 
-      // 🎯 Filter by skills through job relation
+      if (projectId) {
+        candidateJobWhere.job.projectId = projectId as string;
+      }
+
       if (skillIds) {
-        const skillIdArray = (skillIds as string).split(',');
+        const skillIdArray = (skillIds as string).split(',').map(id => id.trim());
         candidateJobWhere.job.jobSkills = {
           some: {
-            skillId: {
-              in: skillIdArray,
-            },
             isActive: true,
+            skillId: { in: skillIdArray },
           },
         };
       }
     }
 
-    // ✅ Validate and apply sort field
-    const allowedSortFields = ['createdAt', 'updatedAt', 'status', 'testSentAt', 'testCompletedAt'];
-    let orderBy: any = { createdAt: order as 'asc' | 'desc' }; // default
+    // ✅ Advanced sorting
+    let orderBy: any = {};
+    const direction = (order as string).toLowerCase() === 'asc' ? 'asc' : 'desc';
 
-    if (allowedSortFields.includes(sortBy as string)) {
-      if (sortBy === 'createdAt' || sortBy === 'updatedAt' || sortBy === 'status' || sortBy === 'testSentAt' || sortBy === 'testCompletedAt') {
-        orderBy = { [sortBy as string]: order as 'asc' | 'desc' };
-      }
+    switch (sortBy) {
+      case 'firstName':
+      case 'lastName':
+        orderBy = { candidate: { [sortBy]: direction } };
+        break;
+      case 'status':
+      case 'createdAt':
+      case 'updatedAt':
+        orderBy = { [sortBy]: direction };
+        break;
+      case 'country':
+        orderBy = { job: { country: { name: direction } } };
+        break;
+      case 'jobRole':
+        orderBy = { job: { jobRole: { name: direction } } };
+        break;
+      case 'project':
+        orderBy = { job: { project: { name: direction } } };
+        break;
+      default:
+        orderBy = { createdAt: 'desc' };
     }
 
-    // 🧠 Query data and count
+    // 🔁 Query
     const [candidateJobs, total] = await Promise.all([
       prisma.candidateJob.findMany({
         skip,
         take: pageSize,
-        orderBy,
         where: candidateJobWhere,
+        orderBy,
         include: {
           candidate: {
             select: {
@@ -113,65 +121,19 @@ export const getAllCandidates = async (req: Request, res: Response) => {
               description: true,
               jobSummary: true,
               isActive: true,
-              jobRole: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              jobType: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              country: {
-                select: {
-                  id: true,
-                  name: true,
-                  currency: true,
-                  currencySymbol: true,
-                },
-              },
-              project: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              employmentType: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              workingCondition: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
+              jobRole: { select: { id: true, name: true } },
+              jobType: { select: { id: true, name: true } },
+              country: { select: { id: true, name: true, currency: true, currencySymbol: true } },
+              project: { select: { id: true, name: true } },
+              employmentType: { select: { id: true, name: true } },
+              workingCondition: { select: { id: true, name: true } },
               jobSkills: {
-                where: {
-                  isActive: true,
-                },
+                where: { isActive: true },
                 select: {
                   id: true,
                   type: true,
-                  skill: {
-                    select: {
-                      id: true,
-                      name: true,
-                    },
-                  },
-                  skillLevel: {
-                    select: {
-                      id: true,
-                      name: true,
-                      minExp: true,
-                      maxExp: true,
-                    },
-                  },
+                  skill: { select: { id: true, name: true } },
+                  skillLevel: { select: { id: true, name: true, minExp: true, maxExp: true } },
                 },
               },
               jobDetails: {
@@ -181,16 +143,9 @@ export const getAllCandidates = async (req: Request, res: Response) => {
                   maxSalary: true,
                   workingConditionNote: true,
                   jobDetailQualifications: {
-                    where: {
-                      isActive: true,
-                    },
+                    where: { isActive: true },
                     select: {
-                      qualification: {
-                        select: {
-                          id: true,
-                          name: true,
-                        },
-                      },
+                      qualification: { select: { id: true, name: true } },
                     },
                   },
                 },
@@ -198,23 +153,17 @@ export const getAllCandidates = async (req: Request, res: Response) => {
             },
           },
           resumes: {
-            where: {
-              isActive: true,
-            },
+            where: { isActive: true },
             select: {
               id: true,
               resumeUrl: true,
               parsedData: true,
               uploadedAt: true,
             },
-            orderBy: {
-              uploadedAt: 'desc',
-            },
+            orderBy: { uploadedAt: 'desc' },
           },
           testReports: {
-            where: {
-              isActive: true,
-            },
+            where: { isActive: true },
             select: {
               id: true,
               reportData: true,
@@ -223,16 +172,13 @@ export const getAllCandidates = async (req: Request, res: Response) => {
               createdAt: true,
               updatedAt: true,
             },
-            orderBy: {
-              createdAt: 'desc',
-            },
+            orderBy: { createdAt: 'desc' },
           },
         },
       }),
       prisma.candidateJob.count({ where: candidateJobWhere }),
     ]);
 
-    // Transform the data for better frontend consumption
     const candidates = candidateJobs.map(candidateJob => ({
       candidateJobId: candidateJob.id,
       status: candidateJob.status,
@@ -244,11 +190,11 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       candidate: candidateJob.candidate,
       job: {
         ...candidateJob.job,
-        skills: candidateJob.job?.jobSkills?.map(jobSkill => ({
-          id: jobSkill.skill.id,
-          name: jobSkill.skill.name,
-          type: jobSkill.type,
-          level: jobSkill.skillLevel,
+        skills: candidateJob.job?.jobSkills?.map(js => ({
+          id: js.skill.id,
+          name: js.skill.name,
+          type: js.type,
+          level: js.skillLevel,
         })) || [],
         qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map(jdq => ({
           id: jdq.qualification.id,
@@ -257,8 +203,8 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       },
       resumes: candidateJob.resumes,
       testReports: candidateJob.testReports,
-      latestTestScore: candidateJob.testReports?.[0]?.score || null,
-      latestTestPassed: candidateJob.testReports?.[0]?.passed || null,
+      latestTestScore: candidateJob.testReports?.[0]?.score ?? null,
+      latestTestPassed: candidateJob.testReports?.[0]?.passed ?? null,
     }));
 
     successResponse(res, {
@@ -275,6 +221,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
     errorResponse(res, error, 'Failed to fetch candidates');
   }
 };
+
 
 
 // export const archiveCandidate = async (req: Request, res: Response): Promise<void> => {
