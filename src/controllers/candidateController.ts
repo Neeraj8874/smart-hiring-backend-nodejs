@@ -12,6 +12,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       jobId,
       countryId,
       projectId,
+      jobRoleId,
       skillIds,
       sortBy = 'createdAt',
       order = 'desc',
@@ -33,10 +34,30 @@ export const getAllCandidates = async (req: Request, res: Response) => {
 
     // 🔍 Search on candidate fields
     if (search) {
-      candidateJobWhere.candidate.OR = [
-        { firstName: { contains: search as string, mode: 'insensitive' } },
-        { lastName: { contains: search as string, mode: 'insensitive' } },
-        { email: { contains: search as string, mode: 'insensitive' } },
+      const searchString = search as string;
+    
+      candidateJobWhere.OR = [
+        {
+          candidate: {
+            OR: [
+              { firstName: { contains: searchString, mode: 'insensitive' } },
+              { lastName: { contains: searchString, mode: 'insensitive' } },
+              { email: { contains: searchString, mode: 'insensitive' } },
+              { phone: { contains: searchString, mode: 'insensitive' } },
+            ],
+          },
+        },
+        { status: { contains: searchString, mode: 'insensitive' } },
+        {
+          job: {
+            OR: [
+              { jobRole: { name: { contains: searchString, mode: 'insensitive' } } },
+              { jobType: { name: { contains: searchString, mode: 'insensitive' } } },
+              { country: { name: { contains: searchString, mode: 'insensitive' } } },
+              { project: { name: { contains: searchString, mode: 'insensitive' } } },
+            ],
+          },
+        },
       ];
     }
 
@@ -44,13 +65,17 @@ export const getAllCandidates = async (req: Request, res: Response) => {
     if (status) candidateJobWhere.status = status as string;
 
     // 🌍 Job relation filters
-    if (countryId || projectId || skillIds) {
+    if (countryId || projectId || skillIds || jobRoleId) {
       candidateJobWhere.job = {
         isActive: true,
       };
 
       if (countryId) {
         candidateJobWhere.job.countryId = countryId as string;
+      }
+
+      if (jobRoleId) {
+        candidateJobWhere.job.jobRoleId = jobRoleId as string;
       }
 
       if (projectId) {
