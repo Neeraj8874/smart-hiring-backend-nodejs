@@ -1,0 +1,340 @@
+//// ------------------------------------------------------
+//// THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+//// ------------------------------------------------------
+
+Table users {
+  id String [pk]
+  name String [not null]
+  email String [unique, not null]
+  password String [not null]
+  roleId String [not null]
+  isActive Boolean [not null, default: true]
+  loginAttempt user_login_attempts
+  passwordResetToken password_reset_tokens
+  role roles [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  createdStatuses job_status [not null]
+  updatedStatuses job_status [not null]
+}
+
+Table user_login_attempts {
+  id String [pk]
+  userId String [unique, not null]
+  failedAttempts Int [not null, default: 0]
+  isLocked Boolean [not null, default: false]
+  lockExpiresAt DateTime
+  lastFailedAt DateTime
+  user users [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table password_reset_tokens {
+  id String [pk]
+  userId String [unique, not null]
+  token String [unique, not null]
+  expiresAt DateTime [not null]
+  user users [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table roles {
+  id String [pk]
+  name RoleName [unique, not null]
+  isActive Boolean [not null, default: true]
+  users users [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table candidates {
+  id String [pk]
+  firstName String [not null]
+  lastName String [not null]
+  email String [unique, not null]
+  phone String
+  candidateJobs candidate_jobs [not null]
+  isActive Boolean [not null, default: true]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  deletedAt DateTime
+}
+
+Table jobs {
+  id String [pk]
+  description String
+  descriptionUrl String
+  jobSummary String
+  jobRoleId String [not null]
+  countryId String [not null]
+  jobTypeId String [not null]
+  projectId String [not null]
+  isActive Boolean [not null, default: true]
+  isTestRequired Boolean [not null, default: true]
+  employmentTypeId String
+  workingConditionId String
+  candidateJobs candidate_jobs [not null]
+  jobSkills job_skills [not null]
+  jobStatuses job_status [not null]
+  currentStatus job_status
+  currentStatusId String
+  jobDetails job_details
+  jobRole job_roles [not null]
+  country countries [not null]
+  jobType job_types [not null]
+  project projects [not null]
+  employmentType employment_types
+  workingCondition working_conditions
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  deletedAt DateTime
+}
+
+Table job_status {
+  id String [pk]
+  isActive Boolean [not null, default: true]
+  status JobStatusValue [not null]
+  job jobs [not null]
+  jobId String [not null]
+  jobsWhereCurrent jobs [not null]
+  createdById String [not null]
+  updatedById String [not null]
+  createdBy users [not null]
+  updatedBy users [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table job_details {
+  id String [pk]
+  jobId String [unique, not null]
+  minSalary Int
+  maxSalary Int
+  workingConditionNote String
+  isActive Boolean [not null, default: true]
+  job jobs [not null]
+  jobDetailQualifications job_detail_qualifications [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table qualifications {
+  id String [pk]
+  name String [unique, not null]
+  jobDetails job_detail_qualifications [not null]
+  isActive Boolean [not null, default: true]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table job_detail_qualifications {
+  id String [pk]
+  jobDetail job_details [not null]
+  jobDetailId String [not null]
+  qualification qualifications [not null]
+  qualificationId String [not null]
+  isActive Boolean [not null, default: true]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+
+  indexes {
+    (jobDetailId, qualificationId) [unique]
+  }
+}
+
+Table candidate_jobs {
+  id String [pk]
+  candidate candidates [not null]
+  candidateId String [not null]
+  job jobs [not null]
+  jobId String [not null]
+  status String [not null, default: 'Applied']
+  testLink String
+  testSentAt DateTime
+  testCompletedAt DateTime
+  resumes candidate_resumes [not null]
+  testReports candidate_test_reports [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  deletedAt DateTime
+  isActive Boolean [not null, default: true]
+}
+
+Table candidate_resumes {
+  id String [pk]
+  candidateJob candidate_jobs [not null]
+  candidateJobId String [not null]
+  resumeUrl String [not null]
+  parsedData Json
+  uploadedAt DateTime [default: `now()`, not null]
+  isActive Boolean [not null, default: true]
+}
+
+Table candidate_test_reports {
+  id String [pk]
+  candidateJob candidate_jobs [not null]
+  candidateJobId String [not null]
+  reportData Json
+  score Int
+  passed Boolean
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  isActive Boolean [not null, default: true]
+}
+
+Table job_skills {
+  id String [pk]
+  job jobs [not null]
+  jobId String [not null]
+  skill skills [not null]
+  skillId String [not null]
+  type SkillType [not null]
+  skillLevelId String [not null]
+  skillLevel skill_levels [not null]
+  isActive Boolean [not null, default: true]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table skills {
+  id String [pk]
+  name String [unique, not null]
+  jobs job_skills [not null]
+  isActive Boolean [not null, default: true]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table skill_levels {
+  id String [pk]
+  name String [unique, not null]
+  minExp Float
+  maxExp Float
+  jobSkills job_skills [not null]
+  isActive Boolean [not null, default: true]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table job_roles {
+  id String [pk]
+  name String [unique, not null]
+  isActive Boolean [not null, default: true]
+  jobs jobs [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table countries {
+  id String [pk]
+  name String [unique, not null]
+  currency String
+  currencySymbol String
+  isActive Boolean [not null, default: true]
+  jobs jobs [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table job_types {
+  id String [pk]
+  name String [unique, not null]
+  isActive Boolean [not null, default: true]
+  jobs jobs [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table projects {
+  id String [pk]
+  name String [unique, not null]
+  isActive Boolean [not null, default: true]
+  jobs jobs [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table employment_types {
+  id String [pk]
+  name String [unique, not null]
+  isActive Boolean [not null, default: true]
+  jobs jobs [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Table working_conditions {
+  id String [pk]
+  name String [unique, not null]
+  isActive Boolean [not null, default: true]
+  jobs jobs [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+}
+
+Enum SkillType {
+  PRIMARY
+  SECONDARY
+}
+
+Enum JobStatusValue {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+Enum RoleName {
+  TALENT_ACQUISITION
+  HIRING_MANAGER
+  ADMIN_IT
+  SUPERADMIN
+  LEADERSHIP
+}
+
+Ref: users.roleId > roles.id
+
+Ref: user_login_attempts.userId - users.id [delete: Cascade]
+
+Ref: password_reset_tokens.userId - users.id [delete: Cascade]
+
+Ref: jobs.currentStatusId - job_status.id
+
+Ref: jobs.jobRoleId > job_roles.id
+
+Ref: jobs.countryId > countries.id
+
+Ref: jobs.jobTypeId > job_types.id
+
+Ref: jobs.projectId > projects.id
+
+Ref: jobs.employmentTypeId > employment_types.id
+
+Ref: jobs.workingConditionId > working_conditions.id
+
+Ref: job_status.jobId > jobs.id
+
+Ref: job_status.createdById > users.id
+
+Ref: job_status.updatedById > users.id
+
+Ref: job_details.jobId - jobs.id [delete: Cascade]
+
+Ref: job_detail_qualifications.jobDetailId > job_details.id [delete: Cascade]
+
+Ref: job_detail_qualifications.qualificationId > qualifications.id
+
+Ref: candidate_jobs.candidateId > candidates.id
+
+Ref: candidate_jobs.jobId > jobs.id
+
+Ref: candidate_resumes.candidateJobId > candidate_jobs.id
+
+Ref: candidate_test_reports.candidateJobId > candidate_jobs.id
+
+Ref: job_skills.jobId > jobs.id
+
+Ref: job_skills.skillId > skills.id
+
+Ref: job_skills.skillLevelId > skill_levels.id
