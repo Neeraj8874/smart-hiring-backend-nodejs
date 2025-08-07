@@ -1,12 +1,12 @@
 import { Request, Response } from 'express';
-import { prisma } from '../config/db';
-import { errorResponse, successResponse } from '../utils/response';
-import { AUTH_MESSAGES, JOB_MESSAGES } from '../constants/messages';
-import { HTTP_STATUS } from '../constants/statusCodes';
-import { whyJoinUs } from '../constants/data';
-import { generatePdfFromTemplate } from '../services/pdfGeneratorService';
+import { prisma } from '../../../config/db';
+import { errorResponse, successResponse } from '../../../utils/response';
+import { AUTH_MESSAGES, JOB_MESSAGES } from '../../../constants/messages';
+import { HTTP_STATUS } from '../../../constants/statusCodes';
+import { whyJoinUs } from '../../../constants/data';
+import { generatePdfFromTemplate } from '../../../services/pdfGeneratorService';
 import path from 'path';
-import { uploadToS3 } from '../services/S3UploadService';
+import { uploadToS3 } from '../../../services/S3UploadService';
 import { JobStatusValue } from '@prisma/client';
 
 

@@ -1,9 +1,7 @@
 import express from 'express';
-import { createJob, getAllJobs, getJobById, updateJob } from '../controllers/jobController';
-import { verifyToken } from '../middleware/authMiddleware';
-import { uploadJD } from '../middleware/multerMiddleware/multerJD';
-import { resumeUpload } from '../middleware/multerMiddleware/multerResume';
-import { generateJobDescriptionPdf, getAllJobsPreview, getJobPreviewById } from '../controllers/jobPreviewController';
+import { createJob, getAllJobs, getJobById, updateJob } from '../controllers/job.controller';
+import { verifyToken } from '../../../middleware/authMiddleware';
+import { generateJobDescriptionPdf, getAllJobsPreview, getJobPreviewById } from '../controllers/jobPreview.controller';
 
 const router = express.Router();
 

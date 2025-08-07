@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { prisma } from '../config/db';
-import { successResponse, errorResponse } from '../utils/response';
-import { HTTP_STATUS } from '../constants/statusCodes';
+import { prisma } from '../../../config/db';
+import { successResponse, errorResponse } from '../../../utils/response';
+import { HTTP_STATUS } from '../../../constants/statusCodes';
 
 // Type for valid model names that support basic CRUD operations
 type CrudModelName = 

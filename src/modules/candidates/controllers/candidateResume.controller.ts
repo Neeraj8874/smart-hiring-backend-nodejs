@@ -1,12 +1,12 @@
 // controllers/resumeController.ts
 import { Request, Response } from 'express';
-import { prisma } from '../config/db';
-import { successResponse, errorResponse } from '../utils/response';
+import { prisma } from '../../../config/db';
+import { successResponse, errorResponse } from '../../../utils/response';
 import fs from 'fs';
-import { HTTP_STATUS } from '../constants/statusCodes';
-import { ERROR_MESSAGES, JOB_MESSAGES } from '../constants/messages';
-import { uploadToS3 } from '../services/S3UploadService';
-import { parseFileWithOCR } from '../services/ocrService';
+import { HTTP_STATUS } from '../../../constants/statusCodes';
+import { ERROR_MESSAGES, JOB_MESSAGES } from '../../../constants/messages';
+import { uploadToS3 } from '../../../services/S3UploadService';
+import { parseFileWithOCR } from '../../../services/ocrService';
 const FormData = require('form-data');
 
 

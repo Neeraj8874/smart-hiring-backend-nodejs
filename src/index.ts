@@ -1,9 +1,8 @@
 import express from 'express';
 import dotenv from 'dotenv';
 import authRoutes from './routes/authRoutes';
-import jobRoutes from './routes/jobRoutes';
-import jobMetaRoutes from './routes/jobMetaRoutes';
-import candidateRoutes from './routes/candidateRoutes';
+import { jobRoutes, jobMetaRoutes } from './modules/jobs';
+import { candidateRoutes } from './modules/candidates';
 import path from 'path';
 import adminRoutes from './routes/adminRoutes';
 import cors from 'cors';
