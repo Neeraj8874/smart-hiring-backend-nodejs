@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { exportCandidatesCsv, getAllCandidates } from '../controllers/candidate.controller';
+import { exportCandidatesCsv, fetchAllCandidates, getAllCandidates } from '../controllers/candidate.controller';
 import { isSuperAdmin, verifyToken } from '../../../middleware/authMiddleware';
 import { resumeUpload } from '../../../middleware/multerMiddleware/multerResume';
 import { errorResponse } from '../../../utils/response';
@@ -10,6 +10,7 @@ import { uploadResumes } from '../controllers/candidateResume.controller';
 const router = Router();
 
 router.get('/', verifyToken, getAllCandidates); // Paginated list
+router.post('/', verifyToken, fetchAllCandidates); 
 router.get('/export', verifyToken, isSuperAdmin, exportCandidatesCsv);
 router.post('/resumes/upload/:id', (req, res, next) => {
     resumeUpload(req, res, (err) => {
