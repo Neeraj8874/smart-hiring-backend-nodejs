@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import { prisma } from '../config/db';
-import { successResponse, errorResponse } from '../utils/response';
+import { prisma } from '../../../config/db';
+import { successResponse, errorResponse } from '../../../utils/response';
 import { Parser } from 'json2csv';
 
 export const getAllCandidates = async (req: Request, res: Response) => {

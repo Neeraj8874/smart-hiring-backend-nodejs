@@ -1,11 +1,11 @@
 import { Router } from 'express';
-import { exportCandidatesCsv, getAllCandidates } from '../controllers/candidateController';
-import { isSuperAdmin, verifyToken } from '../middleware/authMiddleware';
-import { resumeUpload } from '../middleware/multerMiddleware/multerResume';
-import { errorResponse } from '../utils/response';
-import { HTTP_STATUS } from '../constants/statusCodes';
+import { exportCandidatesCsv, getAllCandidates } from '../controllers/candidate.controller';
+import { isSuperAdmin, verifyToken } from '../../../middleware/authMiddleware';
+import { resumeUpload } from '../../../middleware/multerMiddleware/multerResume';
+import { errorResponse } from '../../../utils/response';
+import { HTTP_STATUS } from '../../../constants/statusCodes';
 import multer from 'multer';
-import { uploadResumes } from '../controllers/resumeController';
+import { uploadResumes } from '../controllers/candidateResume.controller';
 
 const router = Router();
 

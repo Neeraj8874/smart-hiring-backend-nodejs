@@ -1,8 +1,8 @@
 import { Request, Response } from 'express';
-import { prisma } from '../config/db';
-import { successResponse, errorResponse } from '../utils/response';
-import { AUTH_MESSAGES, JOB_MESSAGES } from '../constants/messages';
-import { HTTP_STATUS } from '../constants/statusCodes';
+import { prisma } from '../../../config/db';
+import { successResponse, errorResponse } from '../../../utils/response';
+import { AUTH_MESSAGES, JOB_MESSAGES } from '../../../constants/messages';
+import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { JobStatusValue } from '@prisma/client';
 
 

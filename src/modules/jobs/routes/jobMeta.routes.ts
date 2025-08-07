@@ -9,8 +9,8 @@ import {
   skillLevelController,
   skillController,
   qualificationController,
-} from '../controllers/jobMetaController';
-import { verifyToken } from '../middleware/authMiddleware';
+} from '../controllers/jobMeta.controller';
+import { verifyToken } from '../../../middleware/authMiddleware';
 
 const router = express.Router();
 
