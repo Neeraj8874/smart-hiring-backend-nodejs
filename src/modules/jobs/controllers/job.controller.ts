@@ -4,6 +4,8 @@ import { successResponse, errorResponse } from '../../../utils/response';
 import { AUTH_MESSAGES, JOB_MESSAGES } from '../../../constants/messages';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { JobStatusValue } from '@prisma/client';
+// import { getPrismaFilterFromPrompt, getSummaryFromResults } from '../../../services/togetherService';
+// import { smartSearchJobs } from '../../../services/smartQueryService';
 
 
 // CREATE
@@ -299,6 +301,797 @@ export const getAllJobs = async (req: Request, res: Response) => {
      return
   }
 };
+
+// FETCH ALL JOBS WITH ADVANCE FILTER
+interface GetJobsRequest {
+    // Pagination
+    page?: number;
+    limit?: number;
+    
+    // Search
+    search?: string | string[];
+    
+    // Multi-select filters
+    jobRoleIds?: string[];
+    jobTypeIds?: string[];
+    projectIds?: string[];
+    countryIds?: string[];
+    skillIds?: string[];
+    skillLevelIds?: string[];
+    qualificationIds?: string[];
+    employmentTypeIds?: string[];
+    workingConditionIds?: string[];
+    statuses?: ('DRAFT' | 'OPEN' | 'CLOSED')[]; // JobStatusValue enum
+    
+    // Range filters
+    minSalary?: number;
+    maxSalary?: number;
+    minSkillExp?: number;
+    maxSkillExp?: number;
+    
+    // Boolean filters
+    isActive?: boolean;
+    isTestRequired?: boolean;
+    hasJobDetails?: boolean;
+    hasSkills?: boolean;
+    hasQualifications?: boolean;
+    
+    // Date range filters
+    createdAfter?: string; // ISO date string
+    createdBefore?: string;
+    updatedAfter?: string;
+    updatedBefore?: string;
+    
+    // Skill type filter
+    skillTypes?: ('PRIMARY' | 'SECONDARY')[];
+    
+    // Sorting
+    sortBy?: string;
+    order?: 'asc' | 'desc';
+    
+    // Additional options
+    includeInactive?: boolean;
+    fields?: string[]; // Select specific fields to return
+  }
+  
+  export const fetchAllJobs = async (req: Request, res: Response) => {
+    try {
+      // Extract parameters from query string (GET) or body (POST)
+      const params = req.method === 'GET' ? req.query : req.body;
+      
+      // Default values with proper typing and parsing
+      const {
+        page = 1,
+        limit = 10,
+        search,
+        jobRoleIds = [],
+        jobTypeIds = [],
+        projectIds = [],
+        countryIds = [],
+        skillIds = [],
+        skillLevelIds = [],
+        qualificationIds = [],
+        employmentTypeIds = [],
+        workingConditionIds = [],
+        statuses = [],
+        minSalary,
+        maxSalary,
+        minSkillExp,
+        maxSkillExp,
+        isActive = true,
+        isTestRequired,
+        hasJobDetails,
+        hasSkills,
+        hasQualifications,
+        createdAfter,
+        createdBefore,
+        updatedAfter,
+        updatedBefore,
+        skillTypes = [],
+        sortBy = 'createdAt',
+        order = 'desc',
+        includeInactive = false,
+        fields = [],
+      }: GetJobsRequest = params;
+  
+      // Enhanced validation
+      const pageNumber = Math.max(1, Number(page) || 1);
+      const pageSize = Math.min(100, Math.max(1, Number(limit) || 10));
+      
+      if (pageNumber < 1) {
+         errorResponse(res, new Error('Page must be greater than 0'), 'Invalid pagination');
+         return
+      }
+      
+      if (pageSize > 100) {
+         errorResponse(res, new Error('Limit cannot exceed 100'), 'Invalid limit');
+         return
+      }
+  
+      const skip = (pageNumber - 1) * pageSize;
+  
+      // Base where clause - Fixed isActive logic
+      const whereClause: any = {
+        deletedAt: null,
+      };
+  
+      // Fix isActive filter logic
+      if (!includeInactive) {
+        whereClause.isActive = isActive;
+      }
+  
+      // 🔍 Enhanced Search with multiple terms
+      if (search) {
+        const searchTerms = Array.isArray(search) 
+          ? search.filter(term => term && typeof term === 'string' && term.trim().length > 0)
+          : typeof search === 'string' && search.trim() ? [search.trim()] : [];
+  
+        if (searchTerms.length > 0) {
+          whereClause.OR = searchTerms.map(searchTerm => ({
+            OR: [
+              { description: { contains: searchTerm, mode: 'insensitive' } },
+              { jobSummary: { contains: searchTerm, mode: 'insensitive' } },
+              { descriptionUrl: { contains: searchTerm, mode: 'insensitive' } },
+              // Job role
+              {
+                jobRole: {
+                  name: { contains: searchTerm, mode: 'insensitive' },
+                },
+              },
+              // Job type
+              {
+                jobType: {
+                  name: { contains: searchTerm, mode: 'insensitive' },
+                },
+              },
+              // Country
+              {
+                country: {
+                  name: { contains: searchTerm, mode: 'insensitive' },
+                },
+              },
+              // Project
+              {
+                project: {
+                  name: { contains: searchTerm, mode: 'insensitive' },
+                },
+              },
+              // Employment type
+              {
+                employmentType: {
+                  name: { contains: searchTerm, mode: 'insensitive' },
+                },
+              },
+              // Working condition
+              {
+                workingCondition: {
+                  name: { contains: searchTerm, mode: 'insensitive' },
+                },
+              },
+              // Skills
+              {
+                jobSkills: {
+                  some: {
+                    isActive: true,
+                    skill: {
+                      name: { contains: searchTerm, mode: 'insensitive' },
+                    },
+                  },
+                },
+              },
+              // Qualifications through jobDetails
+              {
+                jobDetails: {
+                  jobDetailQualifications: {
+                    some: {
+                      isActive: true,
+                      qualification: {
+                        name: { contains: searchTerm, mode: 'insensitive' },
+                      },
+                    },
+                  },
+                },
+              },
+              // Current status - Fixed enum handling
+              ...(Object.values(['DRAFT', 'OPEN', 'CLOSED']).includes(searchTerm.toUpperCase()) ? [{
+                currentStatus: {
+                  status: searchTerm.toUpperCase() as 'DRAFT' | 'OPEN' | 'CLOSED',
+                },
+              }] : []),
+            ],
+          }));
+        }
+      }
+  
+      // 🎯 Multi-select filters with proper array handling
+      const arrayFilters = [
+        { field: 'jobRoleId', values: jobRoleIds },
+        { field: 'jobTypeId', values: jobTypeIds },
+        { field: 'projectId', values: projectIds },
+        { field: 'countryId', values: countryIds },
+        { field: 'employmentTypeId', values: employmentTypeIds },
+        { field: 'workingConditionId', values: workingConditionIds },
+      ];
+  
+      arrayFilters.forEach(({ field, values }) => {
+        const validValues = Array.isArray(values) ? values.filter(v => v && typeof v === 'string') : [];
+        if (validValues.length > 0) {
+          whereClause[field] = { in: validValues };
+        }
+      });
+  
+      // Status filter (using currentStatus relation) - Fixed
+      const validStatuses = Array.isArray(statuses) 
+        ? statuses.filter(s => ['DRAFT', 'OPEN', 'CLOSED'].includes(s)) 
+        : [];
+      
+      if (validStatuses.length > 0) {
+        whereClause.currentStatus = {
+          status: { in: validStatuses },
+        };
+      }
+  
+      // Boolean filters
+      if (typeof isTestRequired === 'boolean') {
+        whereClause.isTestRequired = isTestRequired;
+      }
+  
+      // Date range filters with proper error handling
+      try {
+        if (createdAfter || createdBefore) {
+          whereClause.createdAt = {};
+          if (createdAfter) {
+            const date = new Date(createdAfter);
+            if (isNaN(date.getTime())) {
+              throw new Error('Invalid createdAfter date format');
+            }
+            whereClause.createdAt.gte = date;
+          }
+          if (createdBefore) {
+            const date = new Date(createdBefore);
+            if (isNaN(date.getTime())) {
+              throw new Error('Invalid createdBefore date format');
+            }
+            whereClause.createdAt.lte = date;
+          }
+        }
+  
+        if (updatedAfter || updatedBefore) {
+          whereClause.updatedAt = {};
+          if (updatedAfter) {
+            const date = new Date(updatedAfter);
+            if (isNaN(date.getTime())) {
+              throw new Error('Invalid updatedAfter date format');
+            }
+            whereClause.updatedAt.gte = date;
+          }
+          if (updatedBefore) {
+            const date = new Date(updatedBefore);
+            if (isNaN(date.getTime())) {
+              throw new Error('Invalid updatedBefore date format');
+            }
+            whereClause.updatedAt.lte = date;
+          }
+        }
+      } catch (dateError) {
+         errorResponse(res, dateError, 'Invalid date format in filters');
+         return
+      }
+  
+      // Skills filter with support for multiple criteria - Fixed
+      const validSkillIds = Array.isArray(skillIds) ? skillIds.filter(v => v && typeof v === 'string') : [];
+      const validSkillLevelIds = Array.isArray(skillLevelIds) ? skillLevelIds.filter(v => v && typeof v === 'string') : [];
+      const validSkillTypes = Array.isArray(skillTypes) ? skillTypes.filter(t => ['PRIMARY', 'SECONDARY'].includes(t)) : [];
+      const hasSkillFilters = validSkillIds.length > 0 || validSkillLevelIds.length > 0 || 
+                             validSkillTypes.length > 0 || minSkillExp !== undefined || maxSkillExp !== undefined;
+  
+      if (hasSkillFilters) {
+        const skillFilter: any = {
+          some: {
+            isActive: true,
+          },
+        };
+  
+        if (validSkillIds.length > 0) {
+          skillFilter.some.skillId = { in: validSkillIds };
+        }
+  
+        if (validSkillLevelIds.length > 0) {
+          skillFilter.some.skillLevelId = { in: validSkillLevelIds };
+        }
+  
+        if (validSkillTypes.length > 0) {
+          skillFilter.some.type = { in: validSkillTypes };
+        }
+  
+        // Skill experience range filter - Fixed to use proper relation
+        if (minSkillExp !== undefined || maxSkillExp !== undefined) {
+          const skillLevelFilter: any = {};
+          
+          if (minSkillExp !== undefined) {
+            const minExp = Number(minSkillExp);
+            if (!isNaN(minExp)) {
+              skillLevelFilter.minExp = { gte: minExp };
+            }
+          }
+          
+          if (maxSkillExp !== undefined) {
+            const maxExp = Number(maxSkillExp);
+            if (!isNaN(maxExp)) {
+              skillLevelFilter.maxExp = { lte: maxExp };
+            }
+          }
+          
+          if (Object.keys(skillLevelFilter).length > 0) {
+            skillFilter.some.skillLevel = skillLevelFilter;
+          }
+        }
+  
+        whereClause.jobSkills = skillFilter;
+      }
+  
+      // Job details related filters - Fixed logic
+      const validQualificationIds = Array.isArray(qualificationIds) ? qualificationIds.filter(v => v && typeof v === 'string') : [];
+      const hasSalaryFilter = minSalary !== undefined || maxSalary !== undefined;
+      const hasQualificationFilter = validQualificationIds.length > 0;
+      const needsJobDetailsFilter = hasSalaryFilter || hasQualificationFilter || hasJobDetails !== undefined || hasQualifications !== undefined;
+  
+      if (needsJobDetailsFilter) {
+        if (hasJobDetails === false) {
+          whereClause.jobDetails = null;
+        } else {
+          whereClause.jobDetails = {
+            isActive: true,
+          };
+  
+          // Salary range filter - Fixed numeric validation
+          if (hasSalaryFilter) {
+            if (minSalary !== undefined) {
+              const min = Number(minSalary);
+              if (!isNaN(min)) {
+                whereClause.jobDetails.minSalary = { gte: min };
+              }
+            }
+            
+            if (maxSalary !== undefined) {
+              const max = Number(maxSalary);
+              if (!isNaN(max)) {
+                whereClause.jobDetails.maxSalary = { lte: max };
+              }
+            }
+          }
+  
+          // Qualifications filter
+          if (hasQualificationFilter) {
+            whereClause.jobDetails.jobDetailQualifications = {
+              some: {
+                isActive: true,
+                qualificationId: { in: validQualificationIds },
+              },
+            };
+          }
+  
+          if (typeof hasQualifications === 'boolean') {
+            if (hasQualifications) {
+              whereClause.jobDetails.jobDetailQualifications = {
+                ...whereClause.jobDetails.jobDetailQualifications,
+                some: {
+                  isActive: true,
+                  ...whereClause.jobDetails.jobDetailQualifications?.some,
+                },
+              };
+            } else {
+              whereClause.jobDetails.jobDetailQualifications = { none: {} };
+            }
+          }
+        }
+      }
+  
+      // Skills existence filter
+      if (typeof hasSkills === 'boolean') {
+        if (hasSkills) {
+          whereClause.jobSkills = {
+            ...whereClause.jobSkills,
+            some: {
+              isActive: true,
+              ...whereClause.jobSkills?.some,
+            },
+          };
+        } else {
+          whereClause.jobSkills = { none: {} };
+        }
+      }
+  
+      // ✅ Enhanced sorting validation
+      const validSortFields = [
+        'createdAt', 'updatedAt', 'description', 'jobSummary',
+        'jobRole', 'jobType', 'country', 'project', 'employmentType',
+        'workingCondition', 'minSalary', 'maxSalary', 'status'
+      ];
+  
+      const safeSortBy = validSortFields.includes(sortBy) ? sortBy : 'createdAt';
+      const safeOrder = order === 'asc' ? 'asc' : 'desc';
+  
+      let orderBy: any = {};
+      switch (safeSortBy) {
+        case 'createdAt':
+        case 'updatedAt':
+        case 'description':
+        case 'jobSummary':
+          orderBy = { [safeSortBy]: safeOrder };
+          break;
+        case 'jobRole':
+          orderBy = { jobRole: { name: safeOrder } };
+          break;
+        case 'jobType':
+          orderBy = { jobType: { name: safeOrder } };
+          break;
+        case 'country':
+          orderBy = { country: { name: safeOrder } };
+          break;
+        case 'project':
+          orderBy = { project: { name: safeOrder } };
+          break;
+        case 'employmentType':
+          orderBy = { employmentType: { name: safeOrder } };
+          break;
+        case 'workingCondition':
+          orderBy = { workingCondition: { name: safeOrder } };
+          break;
+        case 'minSalary':
+        case 'maxSalary':
+          orderBy = { jobDetails: { [safeSortBy]: safeOrder } };
+          break;
+        case 'status':
+          orderBy = { currentStatus: { status: safeOrder } };
+          break;
+        default:
+          orderBy = { createdAt: 'desc' };
+      }
+  
+      // 🔁 Enhanced Query with proper includes - Fixed optional relations
+      const includeClause: any = {
+        jobRole: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+          },
+        },
+        jobType: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+          },
+        },
+        country: {
+          select: {
+            id: true,
+            name: true,
+            currency: true,
+            currencySymbol: true,
+            isActive: true,
+          },
+        },
+        project: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+          },
+        },
+        employmentType: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+          },
+        },
+        workingCondition: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+          },
+        },
+        currentStatus: {
+          select: {
+            id: true,
+            status: true,
+            isActive: true,
+            createdAt: true,
+            updatedAt: true,
+            createdBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+            updatedBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+          },
+        },
+        jobDetails: {
+          select: {
+            id: true,
+            minSalary: true,
+            maxSalary: true,
+            workingConditionNote: true,
+            isActive: true,
+            jobDetailQualifications: {
+              where: { isActive: true },
+              select: {
+                id: true,
+                qualification: {
+                  select: {
+                    id: true,
+                    name: true,
+                    isActive: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        jobSkills: {
+          where: { isActive: true },
+          select: {
+            id: true,
+            type: true, // PRIMARY or SECONDARY
+            skill: {
+              select: {
+                id: true,
+                name: true,
+                isActive: true,
+              },
+            },
+            skillLevel: {
+              select: {
+                id: true,
+                name: true,
+                minExp: true,
+                maxExp: true,
+                isActive: true,
+              },
+            },
+          },
+          orderBy: { type: 'asc' },
+        },
+        // Include job status history if needed
+        jobStatuses: {
+          where: { isActive: true },
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
+            createdBy: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 5, // Limit to last 5 status changes
+        },
+        // Include candidate jobs count - Fixed to ensure proper field selection
+        candidateJobs: {
+          where: { 
+            isActive: true,
+            deletedAt: null 
+          },
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+      };
+  
+      const [jobs, total] = await Promise.all([
+        prisma.job.findMany({
+          skip,
+          take: pageSize,
+          where: whereClause,
+          orderBy,
+          include: includeClause,
+        }),
+        prisma.job.count({ where: whereClause }),
+      ]);
+  
+      // 📊 Enhanced job mapping with computed fields and null safety
+      const enhancedJobs = jobs
+    //   const enhancedJobs = jobs.map(job => {
+    //     // Calculate candidate statistics with null safety and explicit typing
+    //     const candidateStats = job.candidateJobs?.reduce((acc, candidateJob) => {
+    //       acc.total++;
+    //       // Explicitly check that this is a candidateJob with status property
+    //       if ('status' in candidateJob && typeof candidateJob.status === 'string') {
+    //         const status = candidateJob.status;
+    //         acc[status] = (acc[status] || 0) + 1;
+    //       }
+    //       return acc;
+    //     }, { total: 0 } as Record<string, number> & { total: number }) || { total: 0 };
+  
+    //     return {
+    //       id: job.id,
+    //       description: job.description,
+    //       descriptionUrl: job.descriptionUrl,
+    //       jobSummary: job.jobSummary,
+    //       isActive: job.isActive,
+    //       isTestRequired: job.isTestRequired,
+    //       createdAt: job.createdAt,
+    //       updatedAt: job.updatedAt,
+          
+    //       // Related entities
+    //       jobRole: job.jobRole,
+    //       jobType: job.jobType,
+    //       country: job.country,
+    //       project: job.project,
+    //       employmentType: job.employmentType || null,
+    //       workingCondition: job.workingCondition || null,
+          
+    //       // Current status
+    //       currentStatus: job.currentStatus || null,
+          
+    //       // Skills with enhanced data and null safety
+    //       skills: (job.jobSkills?? []).map(js => ({
+    //         id: js.skill.id,
+    //         name: js.skill.name,
+    //         isActive: js.skill.isActive,
+    //         type: js.type, // PRIMARY or SECONDARY
+    //         level: js.skillLevel ? {
+    //           id: js.skillLevel.id,
+    //           name: js.skillLevel.name,
+    //           minExp: js.skillLevel.minExp,
+    //           maxExp: js.skillLevel.maxExp,
+    //           isActive: js.skillLevel.isActive,
+    //           experienceRange: js.skillLevel.minExp !== null && js.skillLevel.maxExp !== null
+    //             ? `${js.skillLevel.minExp}-${js.skillLevel.maxExp} years`
+    //             : null,
+    //         } : null,
+    //       })) || [],
+          
+    //       // Job details with enhanced formatting and null safety
+    //       jobDetails: job.jobDetails ? {
+    //         id: job.jobDetails.id,
+    //         minSalary: job.jobDetails.minSalary,
+    //         maxSalary: job.jobDetails.maxSalary,
+    //         workingConditionNote: job.jobDetails.workingConditionNote,
+    //         isActive: job.jobDetails.isActive,
+            
+    //         // Formatted salary range
+    //         salaryRange: job.jobDetails.minSalary && job.jobDetails.maxSalary ? {
+    //           min: job.jobDetails.minSalary,
+    //           max: job.jobDetails.maxSalary,
+    //           currency: job.country?.currency || null,
+    //           currencySymbol: job.country?.currencySymbol || '',
+    //           formatted: `${job.country?.currencySymbol || ''}${job.jobDetails.minSalary} - ${job.country?.currencySymbol || ''}${job.jobDetails.maxSalary}`,
+    //         } : null,
+            
+    //         // Qualifications
+    //         qualifications: job.jobDetails?.jobDetailQualifications?.map(jdq => ({
+    //           id: jdq.qualification.id,
+    //           name: jdq.qualification.name,
+    //           isActive: jdq.qualification.isActive,
+    //         })) || [],
+    //       } : null,
+          
+    //       // Status history
+    //       statusHistory: job.jobStatuses || [],
+          
+    //       // Computed statistics
+    //       statistics: {
+    //         totalCandidates: candidateStats.total,
+    //         candidatesByStatus: candidateStats,
+    //         skillsCount: {
+    //           total: job.jobSkills?.length || 0,
+    //           primary: job.jobSkills?.filter(js => js.type === 'PRIMARY').length || 0,
+    //           secondary: job.jobSkills?.filter(js => js.type === 'SECONDARY').length || 0,
+    //         },
+    //         qualificationsCount: job.jobDetails?.jobDetailQualifications?.length || 0,
+    //         hasJobDetails: !!job.jobDetails,
+    //         hasSkills: (job.jobSkills?.length || 0) > 0,
+    //         hasQualifications: (job.jobDetails?.jobDetailQualifications?.length || 0) > 0,
+    //       },
+          
+    //       // Computed fields
+    //       daysSinceCreated: Math.floor((Date.now() - new Date(job.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
+    //       daysSinceUpdated: Math.floor((Date.now() - new Date(job.updatedAt).getTime()) / (1000 * 60 * 60 * 24)),
+    //     };
+    //   });
+  
+      // 📈 Response with detailed metadata
+       successResponse(
+        res,
+        {
+          pagination: {
+            page: pageNumber,
+            limit: pageSize,
+            totalPages: Math.ceil(total / pageSize),
+            totalItems: total,
+            hasNextPage: pageNumber < Math.ceil(total / pageSize),
+            hasPrevPage: pageNumber > 1,
+          },
+          
+          appliedFilters: {
+            search: Array.isArray(search) ? search : (search ? [search] : []),
+            jobRoleIds: validArrayFilter(jobRoleIds),
+            jobTypeIds: validArrayFilter(jobTypeIds),
+            projectIds: validArrayFilter(projectIds),
+            countryIds: validArrayFilter(countryIds),
+            skillIds: validSkillIds,
+            skillLevelIds: validSkillLevelIds,
+            qualificationIds: validQualificationIds,
+            employmentTypeIds: validArrayFilter(employmentTypeIds),
+            workingConditionIds: validArrayFilter(workingConditionIds),
+            statuses: validStatuses,
+            skillTypes: validSkillTypes,
+            salaryRange: {
+              min: minSalary ? Number(minSalary) : null,
+              max: maxSalary ? Number(maxSalary) : null,
+            },
+            skillExperienceRange: {
+              min: minSkillExp ? Number(minSkillExp) : null,
+              max: maxSkillExp ? Number(maxSkillExp) : null,
+            },
+            dateRanges: {
+              created: {
+                after: createdAfter || null,
+                before: createdBefore || null,
+              },
+              updated: {
+                after: updatedAfter || null,
+                before: updatedBefore || null,
+              },
+            },
+            booleanFilters: {
+              isActive,
+              isTestRequired,
+              hasJobDetails,
+              hasSkills,
+              hasQualifications,
+              includeInactive,
+            },
+          },
+          
+          sorting: {
+            sortBy: safeSortBy,
+            order: safeOrder,
+          },
+          
+          summary: {
+            totalJobs: total,
+            activeJobs: enhancedJobs.filter(job => job.isActive).length,
+            jobsWithTests: enhancedJobs.filter(job => job.isTestRequired).length,
+            // jobsWithDetails: enhancedJobs.filter(job => job.statistics.hasJobDetails).length,
+            // averageCandidatesPerJob: total > 0 ? Math.round((enhancedJobs.reduce((sum, job) => sum + job.statistics.totalCandidates, 0) / total) * 100) / 100 : 0,
+          },
+          
+          jobs: enhancedJobs,
+        },
+        {},
+        'Jobs fetched successfully',
+        200
+      );
+      return
+    } catch (error) {
+      console.error('Error fetching jobs:', error);
+       errorResponse(res, error, 'Failed to fetch jobs');
+       return
+    }
+  };
+  
+  // Helper function to validate array filters
+  function validArrayFilter(arr: any): string[] {
+    return Array.isArray(arr) ? arr.filter(v => v && typeof v === 'string') : [];
+  }
 
 // FETCH JOB BY ID
 export const getJobById = async (req: Request, res: Response) => {
@@ -743,3 +1536,30 @@ export const updateJob = async (req: Request, res: Response) => {
 //     errorResponse(res, error, 'Failed to delete JD file');
 //   }
 // };
+
+
+// export const handleSmartSearch =  async (req: Request, res: Response) => {
+//     const { prompt } = req.body;
+
+//   if (!prompt) {
+//      res.status(400).json({ error: 'Prompt is required' });
+//      return
+//   }
+
+//   try {
+//     const prismaFilterJSON = await getPrismaFilterFromPrompt(prompt);
+//     const parsedFilter = JSON.parse(prismaFilterJSON);
+//     console.log("oeas", parsedFilter)
+
+//     const results = await smartSearchJobs(parsedFilter);
+
+//     const summary = await getSummaryFromResults(results);
+
+//      res.json({ filter: parsedFilter, results, summary });
+//      return
+//   } catch (err) {
+//     console.error(err);
+//      res.status(500).json({ error: 'Failed to process smart search' });
+//      return
+//   }
+//   };
