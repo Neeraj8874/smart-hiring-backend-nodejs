@@ -1,11 +1,11 @@
 import express from 'express';
 import dotenv from 'dotenv';
-import authRoutes from './routes/authRoutes';
 import { jobRoutes, jobMetaRoutes } from './modules/jobs';
 import { candidateRoutes } from './modules/candidates';
 import path from 'path';
-import adminRoutes from './routes/adminRoutes';
 import cors from 'cors';
+import { permisissionRoutes, roleRoutes, adminUserRoutes } from './modules/admin';
+import { authUserRoutes } from './modules/auth';
 
 dotenv.config();
 const app = express();
@@ -15,11 +15,13 @@ app.use(cors());
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 app.use(express.json());
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', authUserRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/api/jobs/meta', jobMetaRoutes);
 app.use('/api/candidates', candidateRoutes);
-app.use('/api/admin', adminRoutes);
+app.use('/api/admin/roles', roleRoutes);
+app.use('/api/admin/users', adminUserRoutes);
+app.use('/api/admin/permissions', permisissionRoutes);
 
 app.use("/health-check", (req, res): any => {
   return res.json("Healthy")

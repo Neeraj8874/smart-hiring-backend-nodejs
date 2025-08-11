@@ -1,12 +1,10 @@
 import { Request, Response } from 'express';
-import { prisma } from '../config/db';
-import { successResponse, errorResponse } from '../utils/response';
-import { isValidEmail, isValidPassword } from '../utils/validators';
+import { prisma } from '../../../config/db';
+import { successResponse, errorResponse } from '../../../utils/response';
+import { isValidEmail, isValidPassword } from '../../../utils/validators';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import { HTTP_STATUS } from '../constants/statusCodes';
-import { ADMIN_MESSAGES, AUTH_MESSAGES, ERROR_MESSAGES } from '../constants/messages';
-import { error } from 'console';
+import { HTTP_STATUS } from '../../../constants/statusCodes';
+import { ADMIN_MESSAGES, AUTH_MESSAGES, ERROR_MESSAGES } from '../../../constants/messages';
 
 export const getUsers = async (req: Request, res: Response) => {
   try {
