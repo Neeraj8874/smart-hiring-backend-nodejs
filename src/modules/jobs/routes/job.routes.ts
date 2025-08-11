@@ -18,7 +18,5 @@ router.get('/preview/:id', verifyToken, getJobPreviewById);
 router.post('/generate-jd/:id', verifyToken, generateJobDescriptionPdf)
 // router.patch('/:jobId/archive', verifyToken, archiveJob);
 
-// router.post('/smart-search', handleSmartSearch);
-
 
 export default router;

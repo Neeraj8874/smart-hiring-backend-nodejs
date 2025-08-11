@@ -1536,30 +1536,3 @@ export const updateJob = async (req: Request, res: Response) => {
 //     errorResponse(res, error, 'Failed to delete JD file');
 //   }
 // };
-
-
-// export const handleSmartSearch =  async (req: Request, res: Response) => {
-//     const { prompt } = req.body;
-
-//   if (!prompt) {
-//      res.status(400).json({ error: 'Prompt is required' });
-//      return
-//   }
-
-//   try {
-//     const prismaFilterJSON = await getPrismaFilterFromPrompt(prompt);
-//     const parsedFilter = JSON.parse(prismaFilterJSON);
-//     console.log("oeas", parsedFilter)
-
-//     const results = await smartSearchJobs(parsedFilter);
-
-//     const summary = await getSummaryFromResults(results);
-
-//      res.json({ filter: parsedFilter, results, summary });
-//      return
-//   } catch (err) {
-//     console.error(err);
-//      res.status(500).json({ error: 'Failed to process smart search' });
-//      return
-//   }
-//   };

@@ -2,10 +2,6 @@ generator client {
   provider = "prisma-client-js"
 }
 
-generator dbml {
-  provider = "prisma-dbml-generator"
-}
-
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -25,6 +21,12 @@ model User {
   updatedAt          DateTime            @updatedAt @map("updated_at")
   createdStatuses    JobStatus[]         @relation("JobStatusCreatedBy")
   updatedStatuses    JobStatus[]         @relation("JobStatusUpdatedBy")
+
+ // relations
+  userRoles        UserRole[]
+  histories        RoleHistory[]     @relation("TargetUserRoleHistory")   // role changes FOR this user
+  changedHistories RoleHistory[]     @relation("ChangedByRoleHistory")    // role changes made BY this user
+  auditLogs        AuditLog[]        @relation("ActorAuditLogs")
 
   @@map("users")
 }
@@ -64,7 +66,97 @@ model Role {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  // relations
+  userRoles     UserRole[]
+  rolePerms     RolePermission[]
+
   @@map("roles")
+}
+
+model Permission {
+  id        String       @id @default(uuid())
+  resource  String
+  action    String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  rolePerms RolePermission[]
+
+  @@unique([resource, action], name: "resource_action_unique")
+  @@map("permissions")
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  role      Role     @relation(fields: [roleId], references: [id])
+  roleId    String
+  assignedAt DateTime @default(now()) @map("assigned_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, roleId], name: "user_role_unique")
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  id           String     @id @default(uuid())
+  role         Role       @relation(fields: [roleId], references: [id])
+  roleId       String
+  permission   Permission @relation(fields: [permissionId], references: [id])
+  permissionId String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+ @@unique([roleId, permissionId], name: "role_permission_unique")
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+/**
+ RoleHistory keeps a record of any change of roles for a user.
+ - `user` is the target user whose role changed
+ - `changedBy` is the user who performed the change (admin/operator)
+ We name both relations so Prisma can disambiguate them.
+*/
+model RoleHistory {
+  id          String   @id @default(uuid())
+
+  // the user whose roles changed
+  user        User     @relation("TargetUserRoleHistory", fields: [userId], references: [id])
+  userId      String
+
+   // role involved (optional - could be null for some aggregated changes)
+  oldRoleId   String?  @map("old_role_id") // nullable for initial assignment
+  newRoleId   String?  @map("new_role_id") // nullable for revoke (if oldRoleId present)
+
+  // who made the change
+  changedBy   User     @relation("ChangedByRoleHistory", fields: [changedById], references: [id])
+  changedById String
+
+  changeType  String   @map("change_type") // "assigned" | "revoked" | "updated"
+  reason      String?  // optional note
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("role_histories")
+}
+
+/**
+ AuditLog stores generic audit events
+*/
+model AuditLog {
+  id          String   @id @default(uuid())
+  actor     User     @relation("ActorAuditLogs", fields: [actorId], references: [id])
+  actorId     String
+  action      String   // e.g., "assign_role", "revoke_role", "create_permission"
+  meta        Json?    // additional data (old/new, request id, etc.)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("audit_logs")
 }
 
 model Candidate {

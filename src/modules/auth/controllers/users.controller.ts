@@ -2,11 +2,11 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import { prisma } from '../config/db'; // Adjust based on your setup
-import { errorResponse, successResponse } from '../utils/response';
-import { isValidEmail, isValidPassword } from '../utils/validators';
-import { HTTP_STATUS } from '../constants/statusCodes';
-import { AUTH_MESSAGES, ERROR_MESSAGES } from '../constants/messages';
+import { prisma } from '../../../config/db'; // Adjust based on your setup
+import { errorResponse, successResponse } from '../../../utils/response';
+import { isValidEmail, isValidPassword } from '../../../utils/validators';
+import { HTTP_STATUS } from '../../../constants/statusCodes';
+import { AUTH_MESSAGES, ERROR_MESSAGES } from '../../../constants/messages';
 import { RoleName } from '@prisma/client';
 
 // Login
