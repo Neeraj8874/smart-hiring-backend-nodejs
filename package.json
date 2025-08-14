@@ -14,10 +14,12 @@
   "description": "Baacked for Smart Hiring Platform",
   "dependencies": {
     "@aws-sdk/client-s3": "^3.855.0",
+    "@azure/msal-node": "^3.7.0",
     "@prisma/client": "^6.10.1",
     "@types/jsonwebtoken": "^9.0.10",
     "axios": "^1.10.0",
     "bcryptjs": "^3.0.2",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
@@ -34,12 +36,13 @@
     "uuid": "^11.1.0"
   },
   "devDependencies": {
+    "@types/cookie-parser": "^1.4.9",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.3",
     "@types/json2csv": "^5.0.7",
     "@types/mime-types": "^3.0.1",
     "@types/multer": "^1.4.13",
-    "@types/node": "^24.0.3",
+    "@types/node": "^24.2.1",
     "@types/pdf-parse": "^1.1.5",
     "@types/uuid": "^10.0.0",
     "dependency-cruiser": "^17.0.1",

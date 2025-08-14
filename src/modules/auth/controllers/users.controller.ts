@@ -2,12 +2,15 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { getMsalApp, OIDC_SCOPES } from "../../../middleware/auth/msal";
 import { prisma } from '../../../config/db'; // Adjust based on your setup
 import { errorResponse, successResponse } from '../../../utils/response';
 import { isValidEmail, isValidPassword } from '../../../utils/validators';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { AUTH_MESSAGES, ERROR_MESSAGES } from '../../../constants/messages';
 import { RoleName } from '@prisma/client';
+import { challengeFromVerifier, generateVerifier } from '../../../middleware/auth/pkce';
+const msalApp = getMsalApp();
 
 // Login
 export const login = async (req: Request, res: Response): Promise<void> => {
@@ -111,7 +114,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         failedAttempts: 0,
       },
     });
-    
+
     const token = jwt.sign(
       { id: user.id, role: user.role.name },
       process.env.JWT_SECRET!,
@@ -214,89 +217,235 @@ export const getUserDetails = async (req: Request, res: Response): Promise<void>
 
 // Forgot Password
 export const forgotPassword = async (req: Request, res: Response) => {
-    const { email } = req.body;
+  const { email } = req.body;
 
-    try {
-        if (!email) {
-            errorResponse(res, {}, {}, 'Email is Required!', 400)
-            return
-        }
-      
-        const user = await prisma.user.findUnique({ where: { email } });
-      
-        // Show generic message regardless
-        if (!user) {
-            errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND)
-            return;
-        }
-      
-        // Generate secure token
-        const token = crypto.randomBytes(32).toString('hex');
-        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-      
-        // Delete existing tokens
-        await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
-      
-        await prisma.passwordResetToken.create({
-          data: {
-            userId: user.id,
-            token,
-            expiresAt,
-          },
-        });
-      
-        const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${token}`;
-      
-        // await sendResetEmail(user.email, resetLink);
-        console.log("email Reset link", resetLink)
-    
-        successResponse(res, {}, {}, 'If the email is registered, a password reset link has been sent.', HTTP_STATUS.OK)
-        return
-    } catch (err) {
-        errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+  try {
+    if (!email) {
+      errorResponse(res, {}, {}, 'Email is Required!', 400)
+      return
     }
-  };
+
+    const user = await prisma.user.findUnique({ where: { email } });
+
+    // Show generic message regardless
+    if (!user) {
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND)
+      return;
+    }
+
+    // Generate secure token
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+
+    // Delete existing tokens
+    await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
+
+    await prisma.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        token,
+        expiresAt,
+      },
+    });
+
+    const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${token}`;
+
+    // await sendResetEmail(user.email, resetLink);
+    console.log("email Reset link", resetLink)
+
+    successResponse(res, {}, {}, 'If the email is registered, a password reset link has been sent.', HTTP_STATUS.OK)
+    return
+  } catch (err) {
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+  }
+};
 
 
-  // Reset Password
-  export const resetPassword = async (req: Request, res: Response) => {
-    const { token, newPassword } = req.body;
+// Reset Password
+export const resetPassword = async (req: Request, res: Response) => {
+  const { token, newPassword } = req.body;
 
-    try {
-        // Request payload validation
+  try {
+    // Request payload validation
     if (!token || !newPassword) {
-        errorResponse(res, {}, {}, 'Invalid input', 400)
-        return
+      errorResponse(res, {}, {}, 'Invalid input', 400)
+      return
     }
-  
+
     // Token Record
     const tokenRecord = await prisma.passwordResetToken.findUnique({ where: { token } });
-  
+
     // Check if token record exist or not
     if (!tokenRecord || tokenRecord.expiresAt < new Date()) {
-       errorResponse(res, {}, {}, 'Reset link is invalid or has expired.', HTTP_STATUS.BAD_REQUEST)
-       return;
+      errorResponse(res, {}, {}, 'Reset link is invalid or has expired.', HTTP_STATUS.BAD_REQUEST)
+      return;
     }
 
-     // Validate Password
-     if (!newPassword || !isValidPassword(newPassword)) {
-        errorResponse(res, {}, {}, AUTH_MESSAGES.INVALID_PASSWORD, HTTP_STATUS.BAD_REQUEST);
-        return;
-      }
-
-        // Hash password using bcrypt
-        const hashedPassword = await bcrypt.hash(newPassword, 10);
-    
-        await prisma.user.update({
-        where: { id: tokenRecord.userId },
-        data: { password: hashedPassword },
-        });
-    
-        await prisma.passwordResetToken.delete({ where: { token } });
-    
-        successResponse(res, {}, {}, 'Password reset successfully', HTTP_STATUS.OK)
-        return;
-    } catch (err) {
-        errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+    // Validate Password
+    if (!newPassword || !isValidPassword(newPassword)) {
+      errorResponse(res, {}, {}, AUTH_MESSAGES.INVALID_PASSWORD, HTTP_STATUS.BAD_REQUEST);
+      return;
     }
-  };
+
+    // Hash password using bcrypt
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    await prisma.user.update({
+      where: { id: tokenRecord.userId },
+      data: { password: hashedPassword },
+    });
+
+    await prisma.passwordResetToken.delete({ where: { token } });
+
+    successResponse(res, {}, {}, 'Password reset successfully', HTTP_STATUS.OK)
+    return;
+  } catch (err) {
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+  }
+};
+
+export const azureRedirect = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const state = crypto.randomBytes(16).toString("hex");
+    const isProd = process.env.NODE_ENV === "production";
+    // PKCE
+    const verifier = generateVerifier(64);
+    const challenge = challengeFromVerifier(verifier);
+
+    // Save for callback (cookies shown for simplicity)
+    res.cookie("msal_state", state, { httpOnly: true, sameSite: "lax", secure: isProd, maxAge: 10 * 60 * 1000 });
+    res.cookie("msal_pkce_v", verifier, { httpOnly: true, sameSite: "lax", secure: isProd, maxAge: 10 * 60 * 1000 });
+
+    const msalApp = getMsalApp();
+
+    const authCodeUrl = await msalApp.getAuthCodeUrl({
+      scopes: OIDC_SCOPES,
+      redirectUri: process.env.AZURE_REDIRECT_URI!,
+      state,
+      codeChallenge: challenge,              // ✅ the HASH, not the verifier
+      codeChallengeMethod: "S256",
+      prompt: "select_account",
+    });
+
+    return res.redirect(authCodeUrl);
+
+  } catch (err) {
+    console.log(err);
+
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+  }
+}
+export const azureCallback = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { code, state } = req.query as { code?: string; state?: string };
+
+    const expectedState = req.cookies["msal_state"];
+    const verifier = req.cookies["msal_pkce_v"];  // <- original verifier
+
+    if (!code || !state || state !== expectedState) {
+      res.status(400).send("Invalid state or code");
+      return;
+    }
+    if (!verifier) {
+      res.status(400).send("Missing PKCE verifier");
+      return;
+    }
+
+    try {
+      const msalApp = getMsalApp();
+      const tokenResult = await msalApp.acquireTokenByCode({
+        code,
+        scopes: OIDC_SCOPES,
+        redirectUri: process.env.AZURE_REDIRECT_URI!,
+        codeVerifier: verifier,   // ✅ send the original verifier here
+      });
+
+      // ... your existing find-or-create user + issue your JWT ...
+      res.clearCookie("msal_state");
+      res.clearCookie("msal_pkce_v");
+      return res.redirect(`/api/auth/azure/complete`);
+    } catch (e) {
+      console.error(e);
+      res.status(401).send("Sign-in failed");
+      return;
+    }
+  } catch (err) {
+    console.log(err);
+
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+  }
+}
+
+export const completeAzureLogin = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const tokenResult = req.app.locals.azure as {
+      idToken?: string;
+      idTokenClaims?: any;
+      accessToken?: string;
+    };
+
+    if (!tokenResult?.idTokenClaims) {
+      errorResponse(res, {}, {}, "Missing ID token claims", HTTP_STATUS.UNAUTHORIZED);
+      return;
+    }
+
+    const claims = tokenResult.idTokenClaims;
+
+    const oid: string = claims.oid;           // stable user id
+    const tid: string = claims.tid;           // tenant id
+    const email: string | undefined =
+      claims.email || claims.preferred_username || claims.upn;
+
+    const name: string | undefined = claims.name;
+
+    // Look up by azureOid first; fall back to email if present
+    let user = await prisma.user.findFirst({
+      where: { OR: [{ azureOid: oid }, email ? { email } : { id: "" }] },
+      include: { role: true },
+    });
+
+    if (!user) {
+      // pick a default role or derive from domain/claims
+      const defaultRole = await prisma.role.findUnique({ where: { name: "TALENT_ACQUISITION" } });
+      if (!defaultRole) throw new Error("Default role missing");
+
+      user = await prisma.user.create({
+        data: {
+          name: name || email || "Azure User",
+          email: email ?? null,
+          azureOid: oid,
+          azureTid: tid,
+          roleId: defaultRole.id,
+          // password remains null for SSO users
+        },
+        include: { role: true },
+      });
+    } else if (!user.azureOid) {
+      // link legacy local account to Azure identity
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { azureOid: oid, azureTid: tid },
+        include: { role: true },
+      });
+    }
+
+    // Issue your app JWT (exactly like your password login)
+    const token = jwt.sign(
+      { id: user.id, role: user.role.name, provider: "azure", oid, tid },
+      process.env.JWT_SECRET!,
+      { expiresIn: "7d" }
+    );
+
+    // Optional: clear temp cookies
+    res.clearCookie("msal_state");
+    res.clearCookie("msal_pkce");
+
+    // Return as JSON, or redirect to your FE with token in a fragment
+    successResponse(res, { token }, {}, "Login Successfully!", 200);
+    return;
+  } catch (err) {
+    console.error(err);
+    errorResponse(res, {}, err, "Azure login failed", 500);
+    return;
+  }
+};

@@ -4,6 +4,7 @@ import { jobRoutes, jobMetaRoutes } from './modules/jobs';
 import { candidateRoutes } from './modules/candidates';
 import path from 'path';
 import cors from 'cors';
+import cookieParser from "cookie-parser";
 import { permisissionRoutes, roleRoutes, adminUserRoutes } from './modules/admin';
 import { authUserRoutes } from './modules/auth';
 
@@ -12,6 +13,7 @@ const app = express();
 
 app.use(cors());
 
+app.use(cookieParser());
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 app.use(express.json());
