@@ -35,7 +35,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
     // 🔍 Search on candidate fields
     if (search) {
       const searchString = search as string;
-    
+
       candidateJobWhere.OR = [
         {
           candidate: {
@@ -337,11 +337,11 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
 
     if (countryId || projectId || skillIds) {
       candidateJobWhere.job = {};
-      
+
       if (countryId) {
         candidateJobWhere.job.countryId = countryId as string;
       }
-      
+
       if (projectId) {
         candidateJobWhere.job.projectId = projectId as string;
       }
@@ -512,10 +512,10 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
       const salaryRange = job?.jobDetails?.minSalary && job?.jobDetails?.maxSalary
         ? `${job.jobDetails.minSalary} - ${job.jobDetails.maxSalary} ${job.country?.currency || ''}`
         : job?.jobDetails?.minSalary
-        ? `From ${job.jobDetails.minSalary} ${job.country?.currency || ''}`
-        : job?.jobDetails?.maxSalary
-        ? `Up to ${job.jobDetails.maxSalary} ${job.country?.currency || ''}`
-        : '';
+          ? `From ${job.jobDetails.minSalary} ${job.country?.currency || ''}`
+          : job?.jobDetails?.maxSalary
+            ? `Up to ${job.jobDetails.maxSalary} ${job.country?.currency || ''}`
+            : '';
 
       return {
         // Candidate Information
@@ -525,14 +525,14 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
         fullName: `${candidate.firstName} ${candidate.lastName}`,
         email: candidate.email,
         phone: candidate.phone ?? '',
-        
+
         // Application Information
         applicationStatus: candidateJob.status,
         appliedAt: candidateJob.createdAt.toISOString(),
         testLink: candidateJob.testLink ?? '',
         testSentAt: candidateJob.testSentAt?.toISOString() ?? '',
         testCompletedAt: candidateJob.testCompletedAt?.toISOString() ?? '',
-        
+
         // Job Information
         jobId: job?.id ?? '',
         jobRole: job?.jobRole?.name ?? '',
@@ -543,24 +543,24 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
         workingCondition: job?.workingCondition?.name ?? '',
         salaryRange,
         workingConditionNote: job?.jobDetails?.workingConditionNote ?? '',
-        
+
         // Skills and Qualifications
         primarySkills,
         secondarySkills,
         allSkills: `${primarySkills}${primarySkills && secondarySkills ? '; ' : ''}${secondarySkills}`,
         qualifications,
-        
+
         // Resume Information
         resumeUrl: latestResume?.resumeUrl ?? '',
         resumeUploadedAt: latestResume?.uploadedAt?.toISOString() ?? '',
-        
+
         // Test Information
         latestTestScore: latestTestReport?.score ?? '',
-        latestTestPassed: latestTestReport?.passed !== undefined && latestTestReport?.passed !== null 
-          ? (latestTestReport.passed ? 'Yes' : 'No') 
+        latestTestPassed: latestTestReport?.passed !== undefined && latestTestReport?.passed !== null
+          ? (latestTestReport.passed ? 'Yes' : 'No')
           : '',
         latestTestDate: latestTestReport?.createdAt?.toISOString() ?? '',
-        
+
         // Timestamps
         candidateCreatedAt: candidate.createdAt.toISOString(),
         candidateUpdatedAt: candidate.updatedAt.toISOString(),
@@ -576,14 +576,14 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
       { label: 'Full Name', value: 'fullName' },
       { label: 'Email', value: 'email' },
       { label: 'Phone', value: 'phone' },
-      
+
       // Application Info
       { label: 'Application Status', value: 'applicationStatus' },
       { label: 'Applied At', value: 'appliedAt' },
       { label: 'Test Link', value: 'testLink' },
       { label: 'Test Sent At', value: 'testSentAt' },
       { label: 'Test Completed At', value: 'testCompletedAt' },
-      
+
       // Job Info
       { label: 'Job ID', value: 'jobId' },
       { label: 'Job Role', value: 'jobRole' },
@@ -594,22 +594,22 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
       { label: 'Working Condition', value: 'workingCondition' },
       { label: 'Salary Range', value: 'salaryRange' },
       { label: 'Working Condition Note', value: 'workingConditionNote' },
-      
+
       // Skills & Qualifications
       { label: 'Primary Skills', value: 'primarySkills' },
       { label: 'Secondary Skills', value: 'secondarySkills' },
       { label: 'All Skills', value: 'allSkills' },
       { label: 'Qualifications', value: 'qualifications' },
-      
+
       // Resume Info
       { label: 'Resume URL', value: 'resumeUrl' },
       { label: 'Resume Uploaded At', value: 'resumeUploadedAt' },
-      
+
       // Test Info
       { label: 'Latest Test Score', value: 'latestTestScore' },
       { label: 'Latest Test Passed', value: 'latestTestPassed' },
       { label: 'Latest Test Date', value: 'latestTestDate' },
-      
+
       // Timestamps
       { label: 'Candidate Created At', value: 'candidateCreatedAt' },
       { label: 'Candidate Updated At', value: 'candidateUpdatedAt' },
@@ -626,10 +626,10 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
     // Set response headers
     res.header('Content-Type', 'text/csv; charset=utf-8');
     res.header('Content-Disposition', `attachment; filename="${filename}"`);
-    
+
     // Add BOM for proper Excel encoding
     res.send('\uFEFF' + csv);
-    
+
   } catch (error) {
     console.error('Error exporting candidates CSV:', error);
     errorResponse(res, error, 'CSV export failed');
@@ -639,704 +639,737 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
 
 // GET All Candidates with Search, Filter, Sort Options
 interface GetCandidatesRequest {
-    // Pagination
-    page?: number;
-    limit?: number;
-    
-    // Search
-    search?: string | string[];
-    
-    // Multi-select filters
-    jobIds?: string[];
-    countryIds?: string[];
-    projectIds?: string[];
-    jobRoleIds?: string[];
-    jobTypeIds?: string[];
-    skillIds?: string[];
-    employmentTypeIds?: string[];
-    workingConditionIds?: string[];
-    statuses?: string[];
-    qualificationIds?: string[];
-    skillLevelIds?: string[];
-    
-    // Range filters
-    minSalary?: number;
-    maxSalary?: number;
-    minSkillExp?: number;
-    maxSkillExp?: number;
-    
-    // Boolean filters
-    testPassed?: boolean;
-    hasResume?: boolean;
-    hasTestReport?: boolean;
-    isActive?: boolean;
-    isTestRequired?: boolean;
-    
-    // Date range filters
-    appliedAfter?: string; // ISO date string
-    appliedBefore?: string; // ISO date string
-    testCompletedAfter?: string;
-    testCompletedBefore?: string;
-    testSentAfter?: string;
-    testSentBefore?: string;
-    
-    // Skill type filter
-    skillTypes?: ('PRIMARY' | 'SECONDARY')[];
-    
-    // Sorting
-    sortBy?: string;
-    order?: 'asc' | 'desc';
-    
-    // Additional options
-    includeInactive?: boolean;
-    fields?: string[]; // Select specific fields to return
-  }
-  
-  export const fetchAllCandidates = async (req: Request, res: Response) => {
-    try {
-      // Default values with proper typing
-      const {
-        page = 1,
-        limit = 10,
-        search,
-        jobIds = [],
-        countryIds = [],
-        projectIds = [],
-        jobRoleIds = [],
-        jobTypeIds = [],
-        skillIds = [],
-        employmentTypeIds = [],
-        workingConditionIds = [],
-        statuses = [],
-        qualificationIds = [],
-        skillLevelIds = [],
-        minSalary,
-        maxSalary,
-        minSkillExp,
-        maxSkillExp,
-        testPassed,
-        hasResume,
-        hasTestReport,
-        isActive = true,
-        isTestRequired,
-        appliedAfter,
-        appliedBefore,
-        testCompletedAfter,
-        testCompletedBefore,
-        testSentAfter,
-        testSentBefore,
-        skillTypes = [],
-        sortBy = 'createdAt',
-        order = 'desc',
-        includeInactive = false,
-        fields = [],
-      }: GetCandidatesRequest = req.body;
-  
-      // Validation
-      if (page < 1) {
-         errorResponse(res, new Error('Page must be greater than 0'), 'Invalid pagination');
-         return
-      }
-      
-      if (limit > 100) {
-         errorResponse(res, new Error('Limit cannot exceed 100'), 'Invalid limit');
-         return
-      }
-  
-      const pageNumber = Number(page);
-      const pageSize = Number(limit);
-      const skip = (pageNumber - 1) * pageSize;
-  
-      const candidateJobWhere: any = {
-        isActive: includeInactive ? undefined : true,
+  // Pagination
+  page?: number;
+  limit?: number;
+
+  // Search
+  search?: string | string[];
+
+  // Multi-select filters
+  jobIds?: string[];
+  countryIds?: string[];
+  projectIds?: string[];
+  jobRoleIds?: string[];
+  jobTypeIds?: string[];
+  skillIds?: string[];
+  employmentTypeIds?: string[];
+  workingConditionIds?: string[];
+  statuses?: string[];
+  qualificationIds?: string[];
+  skillLevelIds?: string[];
+
+  // Range filters
+  minSalary?: number;
+  maxSalary?: number;
+  minSkillExp?: number;
+  maxSkillExp?: number;
+
+  // Boolean filters
+  testPassed?: boolean;
+  hasResume?: boolean;
+  hasTestReport?: boolean;
+  isActive?: boolean;
+  isTestRequired?: boolean;
+
+  // Date range filters
+  appliedAfter?: string; // ISO date string
+  appliedBefore?: string; // ISO date string
+  testCompletedAfter?: string;
+  testCompletedBefore?: string;
+  testSentAfter?: string;
+  testSentBefore?: string;
+
+  // Skill type filter
+  skillTypes?: ('PRIMARY' | 'SECONDARY')[];
+
+  // Sorting
+  sortBy?: string;
+  order?: 'asc' | 'desc';
+
+  // Additional options
+  includeInactive?: boolean;
+  fields?: string[]; // Select specific fields to return
+}
+
+export const fetchAllCandidates = async (req: Request, res: Response) => {
+  try {
+    // Default values with proper typing
+    const {
+      page = 1,
+      limit = 10,
+      search,
+      jobIds = [],
+      countryIds = [],
+      projectIds = [],
+      jobRoleIds = [],
+      jobTypeIds = [],
+      skillIds = [],
+      employmentTypeIds = [],
+      workingConditionIds = [],
+      statuses = [],
+      qualificationIds = [],
+      skillLevelIds = [],
+      minSalary,
+      maxSalary,
+      minSkillExp,
+      maxSkillExp,
+      testPassed,
+      hasResume,
+      hasTestReport,
+      isActive = true,
+      isTestRequired,
+      appliedAfter,
+      appliedBefore,
+      testCompletedAfter,
+      testCompletedBefore,
+      testSentAfter,
+      testSentBefore,
+      skillTypes = [],
+      sortBy = 'createdAt',
+      order = 'desc',
+      includeInactive = false,
+      fields = [],
+    }: GetCandidatesRequest = req.body;
+
+    // Validation
+    if (page < 1) {
+      errorResponse(res, new Error('Page must be greater than 0'), 'Invalid pagination');
+      return
+    }
+
+    if (limit > 100) {
+      errorResponse(res, new Error('Limit cannot exceed 100'), 'Invalid limit');
+      return
+    }
+
+    const pageNumber = Number(page);
+    const pageSize = Number(limit);
+    const skip = (pageNumber - 1) * pageSize;
+
+    const candidateJobWhere: any = {
+      isActive: includeInactive ? undefined : true,
+      deletedAt: null,
+      candidate: {
+        isActive: includeInactive ? undefined : isActive,
         deletedAt: null,
-        candidate: {
-          isActive: includeInactive ? undefined : isActive,
-          deletedAt: null,
-        },
-      };
-  
-      // 🔍 Enhanced Search with multiple terms (now supports array directly)
-      if (search) {
-        const searchTerms = Array.isArray(search) 
-          ? search.filter(term => term && term.trim().length > 0)
-          : [search].filter(term => term && term.trim().length > 0);
-  
-        if (searchTerms.length > 0) {
-          candidateJobWhere.OR = searchTerms.map(searchTerm => ({
-            OR: [
-              // Candidate fields
-              {
-                candidate: {
-                  OR: [
-                    { firstName: { contains: searchTerm.trim(), mode: 'insensitive' } },
-                    { lastName: { contains: searchTerm.trim(), mode: 'insensitive' } },
-                    { email: { contains: searchTerm.trim(), mode: 'insensitive' } },
-                    { phone: { contains: searchTerm.trim(), mode: 'insensitive' } },
-                  ],
-                },
-              },
-              // Status field
-              { status: { contains: searchTerm.trim(), mode: 'insensitive' } },
-              // Job related fields
-              {
-                job: {
-                  OR: [
-                    { jobRole: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
-                    { jobType: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
-                    { country: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
-                    { project: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
-                    { employmentType: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
-                    { workingCondition: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
-                    { description: { contains: searchTerm.trim(), mode: 'insensitive' } },
-                    { jobSummary: { contains: searchTerm.trim(), mode: 'insensitive' } },
-                    // Search in job skills
-                    {
-                      jobSkills: {
-                        some: {
-                          isActive: true,
-                          skill: { name: { contains: searchTerm.trim(), mode: 'insensitive' } },
-                        },
-                      },
-                    },
-                    // Search in qualifications through jobDetails
-                    {
-                      jobDetails: {
-                        jobDetailQualifications: {
-                          some: {
-                            isActive: true,
-                            qualification: { name: { contains: searchTerm.trim(), mode: 'insensitive' } },
-                          },
-                        },
-                      },
-                    },
-                  ],
-                },
-              },
-            ],
-          }));
-        }
-      }
-  
-      // 🎯 Array-based filters (now properly typed)
-      if (jobIds.length > 0) {
-        candidateJobWhere.jobId = { in: jobIds };
-      }
-  
-      if (statuses.length > 0) {
-        candidateJobWhere.status = { in: statuses };
-      }
-  
-      // Date range filters
-      if (appliedAfter || appliedBefore) {
-        candidateJobWhere.createdAt = {};
-        if (appliedAfter) candidateJobWhere.createdAt.gte = new Date(appliedAfter);
-        if (appliedBefore) candidateJobWhere.createdAt.lte = new Date(appliedBefore);
-      }
-  
-      if (testCompletedAfter || testCompletedBefore) {
-        candidateJobWhere.testCompletedAt = {};
-        if (testCompletedAfter) candidateJobWhere.testCompletedAt.gte = new Date(testCompletedAfter);
-        if (testCompletedBefore) candidateJobWhere.testCompletedAt.lte = new Date(testCompletedBefore);
-      }
-  
-      if (testSentAfter || testSentBefore) {
-        candidateJobWhere.testSentAt = {};
-        if (testSentAfter) candidateJobWhere.testSentAt.gte = new Date(testSentAfter);
-        if (testSentBefore) candidateJobWhere.testSentAt.lte = new Date(testSentBefore);
-      }
-  
-      // Test result filters
-      if (testPassed !== undefined) {
-        candidateJobWhere.testReports = {
-          some: {
-            isActive: true,
-            passed: testPassed,
-          },
-        };
-      }
-  
-      // Resume filter
-      if (hasResume !== undefined) {
-        if (hasResume) {
-          candidateJobWhere.resumes = {
-            some: { isActive: true },
-          };
-        } else {
-          candidateJobWhere.resumes = { none: {} };
-        }
-      }
-  
-      // Test report filter
-      if (hasTestReport !== undefined) {
-        if (hasTestReport) {
-          candidateJobWhere.testReports = {
-            some: { isActive: true },
-          };
-        } else {
-          candidateJobWhere.testReports = { none: {} };
-        }
-      }
-  
-      // 🌍 Job relation filters with proper array handling
-      const hasJobFilters = 
-        countryIds.length > 0 ||
-        projectIds.length > 0 ||
-        jobRoleIds.length > 0 ||
-        jobTypeIds.length > 0 ||
-        skillIds.length > 0 ||
-        employmentTypeIds.length > 0 ||
-        workingConditionIds.length > 0 ||
-        qualificationIds.length > 0 ||
-        skillLevelIds.length > 0 ||
-        skillTypes.length > 0 ||
-        minSalary !== undefined ||
-        maxSalary !== undefined ||
-        minSkillExp !== undefined ||
-        maxSkillExp !== undefined ||
-        isTestRequired !== undefined;
-  
-      if (hasJobFilters) {
-        candidateJobWhere.job = {
-          ...candidateJobWhere.job,
-          isActive: true,
-          deletedAt: null,
-        };
-  
-        if (countryIds.length > 0) {
-          candidateJobWhere.job.countryId = { in: countryIds };
-        }
-  
-        if (jobRoleIds.length > 0) {
-          candidateJobWhere.job.jobRoleId = { in: jobRoleIds };
-        }
-  
-        if (jobTypeIds.length > 0) {
-          candidateJobWhere.job.jobTypeId = { in: jobTypeIds };
-        }
-  
-        if (projectIds.length > 0) {
-          candidateJobWhere.job.projectId = { in: projectIds };
-        }
-  
-        if (employmentTypeIds.length > 0) {
-          candidateJobWhere.job.employmentTypeId = { in: employmentTypeIds };
-        }
-  
-        if (workingConditionIds.length > 0) {
-          candidateJobWhere.job.workingConditionId = { in: workingConditionIds };
-        }
-  
-        if (isTestRequired !== undefined) {
-          candidateJobWhere.job.isTestRequired = isTestRequired;
-        }
-  
-        // Skills filter with proper support for skill types and levels
-        if (skillIds.length > 0 || skillLevelIds.length > 0 || skillTypes.length > 0) {
-          const skillFilter: any = {
-            some: {
-              isActive: true,
-            },
-          };
-  
-          if (skillIds.length > 0) {
-            skillFilter.some.skillId = { in: skillIds };
-          }
-  
-          if (skillLevelIds.length > 0) {
-            skillFilter.some.skillLevelId = { in: skillLevelIds };
-          }
-  
-          if (skillTypes.length > 0) {
-            skillFilter.some.type = { in: skillTypes };
-          }
-  
-          candidateJobWhere.job.jobSkills = skillFilter;
-        }
-  
-        // Skill experience range filter
-        if (minSkillExp !== undefined || maxSkillExp !== undefined) {
-          candidateJobWhere.job.jobSkills = {
-            ...candidateJobWhere.job.jobSkills,
-            some: {
-              ...candidateJobWhere.job.jobSkills?.some,
-              skillLevel: {
-                AND: [
-                  ...(minSkillExp !== undefined ? [{ minExp: { gte: minSkillExp } }] : []),
-                  ...(maxSkillExp !== undefined ? [{ maxExp: { lte: maxSkillExp } }] : []),
+      },
+    };
+
+    // 🔍 Enhanced Search with multiple terms (now supports array directly)
+    if (search) {
+      const searchTerms = Array.isArray(search)
+        ? search.filter(term => term && term.trim().length > 0)
+        : [search].filter(term => term && term.trim().length > 0);
+
+      if (searchTerms.length > 0) {
+        candidateJobWhere.OR = searchTerms.map(searchTerm => ({
+          OR: [
+            // Candidate fields
+            {
+              candidate: {
+                OR: [
+                  { firstName: { contains: searchTerm.trim(), mode: 'insensitive' } },
+                  { lastName: { contains: searchTerm.trim(), mode: 'insensitive' } },
+                  { email: { contains: searchTerm.trim(), mode: 'insensitive' } },
+                  { phone: { contains: searchTerm.trim(), mode: 'insensitive' } },
                 ],
               },
             },
-          };
-        }
-  
-        // Qualifications filter through jobDetails
-        if (qualificationIds.length > 0) {
-          candidateJobWhere.job.jobDetails = {
-            jobDetailQualifications: {
-              some: {
-                isActive: true,
-                qualificationId: { in: qualificationIds },
-              },
-            },
-          };
-        }
-  
-        // Salary range filter through jobDetails
-        if (minSalary !== undefined || maxSalary !== undefined) {
-          candidateJobWhere.job.jobDetails = {
-            ...candidateJobWhere.job.jobDetails,
-            AND: [
-              ...(candidateJobWhere.job.jobDetails?.AND || []),
-              ...(minSalary !== undefined ? [{ minSalary: { gte: minSalary } }] : []),
-              ...(maxSalary !== undefined ? [{ maxSalary: { lte: maxSalary } }] : []),
-            ],
-          };
-        }
-      }
-  
-      // ✅ Enhanced sorting validation based on actual schema
-      const validSortFields = [
-        'firstName', 'lastName', 'email', 'status', 'createdAt', 'updatedAt',
-        'testSentAt', 'testCompletedAt', 'country', 'jobRole', 'jobType', 'project',
-        'employmentType', 'workingCondition', 'minSalary', 'maxSalary'
-      ];
-  
-      const safeSortBy = validSortFields.includes(sortBy) ? sortBy : 'createdAt';
-      const safeOrder = order === 'asc' ? 'asc' : 'desc';
-  
-      let orderBy: any = {};
-      switch (safeSortBy) {
-        case 'firstName':
-        case 'lastName':
-        case 'email':
-          orderBy = { candidate: { [safeSortBy]: safeOrder } };
-          break;
-        case 'status':
-        case 'createdAt':
-        case 'updatedAt':
-        case 'testSentAt':
-        case 'testCompletedAt':
-          orderBy = { [safeSortBy]: safeOrder };
-          break;
-        case 'country':
-          orderBy = { job: { country: { name: safeOrder } } };
-          break;
-        case 'jobRole':
-          orderBy = { job: { jobRole: { name: safeOrder } } };
-          break;
-        case 'jobType':
-          orderBy = { job: { jobType: { name: safeOrder } } };
-          break;
-        case 'project':
-          orderBy = { job: { project: { name: safeOrder } } };
-          break;
-        case 'employmentType':
-          orderBy = { job: { employmentType: { name: safeOrder } } };
-          break;
-        case 'workingCondition':
-          orderBy = { job: { workingCondition: { name: safeOrder } } };
-          break;
-        case 'minSalary':
-        case 'maxSalary':
-          orderBy = { job: { jobDetails: { [safeSortBy]: safeOrder } } };
-          break;
-        default:
-          orderBy = { createdAt: 'desc' };
-      }
-  
-      // 🔁 Enhanced Query with proper includes based on schema
-      const [candidateJobs, total] = await Promise.all([
-        prisma.candidateJob.findMany({
-          skip,
-          take: pageSize,
-          where: candidateJobWhere,
-          orderBy,
-          include: {
-            candidate: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
-                phone: true,
-                isActive: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-            job: {
-              select: {
-                id: true,
-                description: true,
-                descriptionUrl: true,
-                jobSummary: true,
-                isActive: true,
-                isTestRequired: true,
-                createdAt: true,
-                jobRole: { 
-                  select: { 
-                    id: true, 
-                    name: true,
-                    isActive: true,
-                  } 
-                },
-                jobType: { 
-                  select: { 
-                    id: true, 
-                    name: true,
-                    isActive: true,
-                  } 
-                },
-                country: { 
-                  select: { 
-                    id: true, 
-                    name: true, 
-                    currency: true, 
-                    currencySymbol: true,
-                    isActive: true,
-                  } 
-                },
-                project: { 
-                  select: { 
-                    id: true, 
-                    name: true,
-                    isActive: true,
-                  } 
-                },
-                employmentType: { 
-                  select: { 
-                    id: true, 
-                    name: true,
-                    isActive: true,
-                  } 
-                },
-                workingCondition: { 
-                  select: { 
-                    id: true, 
-                    name: true,
-                    isActive: true,
-                  } 
-                },
-                // Job skills with proper relations
-                jobSkills: {
-                  where: { isActive: true },
-                  select: {
-                    id: true,
-                    type: true, // PRIMARY or SECONDARY
-                    skill: { 
-                      select: { 
-                        id: true, 
-                        name: true,
+            // Status field
+            { status: { contains: searchTerm.trim(), mode: 'insensitive' } },
+            // Job related fields
+            {
+              job: {
+                OR: [
+                  { jobRole: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
+                  { jobType: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
+                  { country: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
+                  { project: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
+                  { employmentType: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
+                  { workingCondition: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
+                  { description: { contains: searchTerm.trim(), mode: 'insensitive' } },
+                  { jobSummary: { contains: searchTerm.trim(), mode: 'insensitive' } },
+                  // Search in job skills
+                  {
+                    jobSkills: {
+                      some: {
                         isActive: true,
-                      } 
-                    },
-                    skillLevel: { 
-                      select: { 
-                        id: true, 
-                        name: true, 
-                        minExp: true, 
-                        maxExp: true,
-                        isActive: true,
-                      } 
+                        skill: { name: { contains: searchTerm.trim(), mode: 'insensitive' } },
+                      },
                     },
                   },
-                  orderBy: { type: 'asc' },
-                },
-                // Job details with qualifications
-                jobDetails: {
-                  select: {
-                    id: true,
-                    minSalary: true,
-                    maxSalary: true,
-                    workingConditionNote: true,
-                    isActive: true,
-                    // Job detail qualifications
-                    jobDetailQualifications: {
-                      where: { isActive: true },
-                      select: {
-                        id: true,
-                        qualification: { 
-                          select: { 
-                            id: true, 
-                            name: true,
-                            isActive: true,
-                          } 
+                  // Search in qualifications through jobDetails
+                  {
+                    jobDetails: {
+                      jobDetailQualifications: {
+                        some: {
+                          isActive: true,
+                          qualification: { name: { contains: searchTerm.trim(), mode: 'insensitive' } },
                         },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }));
+      }
+    }
+
+    // 🎯 Array-based filters (now properly typed)
+    if (jobIds.length > 0) {
+      candidateJobWhere.jobId = { in: jobIds };
+    }
+
+    if (statuses.length > 0) {
+      candidateJobWhere.status = { in: statuses };
+    }
+
+    // Date range filters
+    if (appliedAfter || appliedBefore) {
+      candidateJobWhere.createdAt = {};
+      if (appliedAfter) candidateJobWhere.createdAt.gte = new Date(appliedAfter);
+      if (appliedBefore) candidateJobWhere.createdAt.lte = new Date(appliedBefore);
+    }
+
+    if (testCompletedAfter || testCompletedBefore) {
+      candidateJobWhere.testCompletedAt = {};
+      if (testCompletedAfter) candidateJobWhere.testCompletedAt.gte = new Date(testCompletedAfter);
+      if (testCompletedBefore) candidateJobWhere.testCompletedAt.lte = new Date(testCompletedBefore);
+    }
+
+    if (testSentAfter || testSentBefore) {
+      candidateJobWhere.testSentAt = {};
+      if (testSentAfter) candidateJobWhere.testSentAt.gte = new Date(testSentAfter);
+      if (testSentBefore) candidateJobWhere.testSentAt.lte = new Date(testSentBefore);
+    }
+
+    // Test result filters
+    if (testPassed !== undefined) {
+      candidateJobWhere.testReports = {
+        some: {
+          isActive: true,
+          passed: testPassed,
+        },
+      };
+    }
+
+    // Resume filter
+    if (hasResume !== undefined) {
+      if (hasResume) {
+        candidateJobWhere.resumes = {
+          some: { isActive: true },
+        };
+      } else {
+        candidateJobWhere.resumes = { none: {} };
+      }
+    }
+
+    // Test report filter
+    if (hasTestReport !== undefined) {
+      if (hasTestReport) {
+        candidateJobWhere.testReports = {
+          some: { isActive: true },
+        };
+      } else {
+        candidateJobWhere.testReports = { none: {} };
+      }
+    }
+
+    // 🌍 Job relation filters with proper array handling
+    const hasJobFilters =
+      countryIds.length > 0 ||
+      projectIds.length > 0 ||
+      jobRoleIds.length > 0 ||
+      jobTypeIds.length > 0 ||
+      skillIds.length > 0 ||
+      employmentTypeIds.length > 0 ||
+      workingConditionIds.length > 0 ||
+      qualificationIds.length > 0 ||
+      skillLevelIds.length > 0 ||
+      skillTypes.length > 0 ||
+      minSalary !== undefined ||
+      maxSalary !== undefined ||
+      minSkillExp !== undefined ||
+      maxSkillExp !== undefined ||
+      isTestRequired !== undefined;
+
+    if (hasJobFilters) {
+      candidateJobWhere.job = {
+        ...candidateJobWhere.job,
+        isActive: true,
+        deletedAt: null,
+      };
+
+      if (countryIds.length > 0) {
+        candidateJobWhere.job.countryId = { in: countryIds };
+      }
+
+      if (jobRoleIds.length > 0) {
+        candidateJobWhere.job.jobRoleId = { in: jobRoleIds };
+      }
+
+      if (jobTypeIds.length > 0) {
+        candidateJobWhere.job.jobTypeId = { in: jobTypeIds };
+      }
+
+      if (projectIds.length > 0) {
+        candidateJobWhere.job.projectId = { in: projectIds };
+      }
+
+      if (employmentTypeIds.length > 0) {
+        candidateJobWhere.job.employmentTypeId = { in: employmentTypeIds };
+      }
+
+      if (workingConditionIds.length > 0) {
+        candidateJobWhere.job.workingConditionId = { in: workingConditionIds };
+      }
+
+      if (isTestRequired !== undefined) {
+        candidateJobWhere.job.isTestRequired = isTestRequired;
+      }
+
+      // Skills filter with proper support for skill types and levels
+      if (skillIds.length > 0 || skillLevelIds.length > 0 || skillTypes.length > 0) {
+        const skillFilter: any = {
+          some: {
+            isActive: true,
+          },
+        };
+
+        if (skillIds.length > 0) {
+          skillFilter.some.skillId = { in: skillIds };
+        }
+
+        if (skillLevelIds.length > 0) {
+          skillFilter.some.skillLevelId = { in: skillLevelIds };
+        }
+
+        if (skillTypes.length > 0) {
+          skillFilter.some.type = { in: skillTypes };
+        }
+
+        candidateJobWhere.job.jobSkills = skillFilter;
+      }
+
+      // Skill experience range filter
+      if (minSkillExp !== undefined || maxSkillExp !== undefined) {
+        candidateJobWhere.job.jobSkills = {
+          ...candidateJobWhere.job.jobSkills,
+          some: {
+            ...candidateJobWhere.job.jobSkills?.some,
+            skillLevel: {
+              AND: [
+                ...(minSkillExp !== undefined ? [{ minExp: { gte: minSkillExp } }] : []),
+                ...(maxSkillExp !== undefined ? [{ maxExp: { lte: maxSkillExp } }] : []),
+              ],
+            },
+          },
+        };
+      }
+
+      // Qualifications filter through jobDetails
+      if (qualificationIds.length > 0) {
+        candidateJobWhere.job.jobDetails = {
+          jobDetailQualifications: {
+            some: {
+              isActive: true,
+              qualificationId: { in: qualificationIds },
+            },
+          },
+        };
+      }
+
+      // Salary range filter through jobDetails
+      if (minSalary !== undefined || maxSalary !== undefined) {
+        candidateJobWhere.job.jobDetails = {
+          ...candidateJobWhere.job.jobDetails,
+          AND: [
+            ...(candidateJobWhere.job.jobDetails?.AND || []),
+            ...(minSalary !== undefined ? [{ minSalary: { gte: minSalary } }] : []),
+            ...(maxSalary !== undefined ? [{ maxSalary: { lte: maxSalary } }] : []),
+          ],
+        };
+      }
+    }
+
+    // ✅ Enhanced sorting validation based on actual schema
+    const validSortFields = [
+      'firstName', 'lastName', 'email', 'status', 'createdAt', 'updatedAt',
+      'testSentAt', 'testCompletedAt', 'country', 'jobRole', 'jobType', 'project',
+      'employmentType', 'workingCondition', 'minSalary', 'maxSalary'
+    ];
+
+    const safeSortBy = validSortFields.includes(sortBy) ? sortBy : 'createdAt';
+    const safeOrder = order === 'asc' ? 'asc' : 'desc';
+
+    let orderBy: any = {};
+    switch (safeSortBy) {
+      case 'firstName':
+      case 'lastName':
+      case 'email':
+        orderBy = { candidate: { [safeSortBy]: safeOrder } };
+        break;
+      case 'status':
+      case 'createdAt':
+      case 'updatedAt':
+      case 'testSentAt':
+      case 'testCompletedAt':
+        orderBy = { [safeSortBy]: safeOrder };
+        break;
+      case 'country':
+        orderBy = { job: { country: { name: safeOrder } } };
+        break;
+      case 'jobRole':
+        orderBy = { job: { jobRole: { name: safeOrder } } };
+        break;
+      case 'jobType':
+        orderBy = { job: { jobType: { name: safeOrder } } };
+        break;
+      case 'project':
+        orderBy = { job: { project: { name: safeOrder } } };
+        break;
+      case 'employmentType':
+        orderBy = { job: { employmentType: { name: safeOrder } } };
+        break;
+      case 'workingCondition':
+        orderBy = { job: { workingCondition: { name: safeOrder } } };
+        break;
+      case 'minSalary':
+      case 'maxSalary':
+        orderBy = { job: { jobDetails: { [safeSortBy]: safeOrder } } };
+        break;
+      default:
+        orderBy = { createdAt: 'desc' };
+    }
+
+    // 🔁 Enhanced Query with proper includes based on schema
+    const [candidateJobs, total, jobRoles, countries, projects] = await Promise.all([
+      prisma.candidateJob.findMany({
+        skip,
+        take: pageSize,
+        where: candidateJobWhere,
+        orderBy,
+        include: {
+          candidate: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+              phone: true,
+              isActive: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+          job: {
+            select: {
+              id: true,
+              description: true,
+              descriptionUrl: true,
+              jobSummary: true,
+              isActive: true,
+              isTestRequired: true,
+              createdAt: true,
+              jobRole: {
+                select: {
+                  id: true,
+                  name: true,
+                  isActive: true,
+                }
+              },
+              jobType: {
+                select: {
+                  id: true,
+                  name: true,
+                  isActive: true,
+                }
+              },
+              country: {
+                select: {
+                  id: true,
+                  name: true,
+                  currency: true,
+                  currencySymbol: true,
+                  isActive: true,
+                }
+              },
+              project: {
+                select: {
+                  id: true,
+                  name: true,
+                  isActive: true,
+                }
+              },
+              employmentType: {
+                select: {
+                  id: true,
+                  name: true,
+                  isActive: true,
+                }
+              },
+              workingCondition: {
+                select: {
+                  id: true,
+                  name: true,
+                  isActive: true,
+                }
+              },
+              // Job skills with proper relations
+              jobSkills: {
+                where: { isActive: true },
+                select: {
+                  id: true,
+                  type: true, // PRIMARY or SECONDARY
+                  skill: {
+                    select: {
+                      id: true,
+                      name: true,
+                      isActive: true,
+                    }
+                  },
+                  skillLevel: {
+                    select: {
+                      id: true,
+                      name: true,
+                      minExp: true,
+                      maxExp: true,
+                      isActive: true,
+                    }
+                  },
+                },
+                orderBy: { type: 'asc' },
+              },
+              // Job details with qualifications
+              jobDetails: {
+                select: {
+                  id: true,
+                  minSalary: true,
+                  maxSalary: true,
+                  workingConditionNote: true,
+                  isActive: true,
+                  // Job detail qualifications
+                  jobDetailQualifications: {
+                    where: { isActive: true },
+                    select: {
+                      id: true,
+                      qualification: {
+                        select: {
+                          id: true,
+                          name: true,
+                          isActive: true,
+                        }
                       },
                     },
                   },
                 },
               },
             },
-            resumes: {
-              where: { isActive: true },
-              select: {
-                id: true,
-                resumeUrl: true,
-                parsedData: true,
-                uploadedAt: true,
-              },
-              orderBy: { uploadedAt: 'desc' },
-            },
-            testReports: {
-              where: { isActive: true },
-              select: {
-                id: true,
-                reportData: true,
-                score: true,
-                passed: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-              orderBy: { createdAt: 'desc' },
-            },
           },
-        }),
-        prisma.candidateJob.count({ where: candidateJobWhere }),
-      ]);
-  
-      // 📊 Enhanced candidate mapping based on actual schema
-      const candidates = candidateJobs.map(candidateJob => {
-        const latestTestReport = candidateJob.testReports?.[0];
-        const latestResume = candidateJob.resumes?.[0];
-        
-        return {
-          candidateJobId: candidateJob.id,
-          status: candidateJob.status,
-          testLink: candidateJob.testLink,
-          testSentAt: candidateJob.testSentAt,
-          testCompletedAt: candidateJob.testCompletedAt,
-          appliedAt: candidateJob.createdAt,
-          updatedAt: candidateJob.updatedAt,
-          
-          candidate: candidateJob.candidate ? {
-            ...candidateJob.candidate,
-            fullName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`.trim(),
-          } : null,
-          
-          job: candidateJob.job ? {
-            ...candidateJob.job,
-            // Transform skills based on actual schema
-            skills: candidateJob.job?.jobSkills?.map(js => ({
-              id: js.skill.id,
-              name: js.skill.name,
-              type: js.type, // PRIMARY or SECONDARY
-              level: js.skillLevel ? {
-                id: js.skillLevel.id,
-                name: js.skillLevel.name,
-                minExp: js.skillLevel.minExp,
-                maxExp: js.skillLevel.maxExp,
-                experienceRange: js.skillLevel.minExp && js.skillLevel.maxExp 
-                  ? `${js.skillLevel.minExp}-${js.skillLevel.maxExp} years`
-                  : null,
-              } : null,
-            })) || [],
-            
-            // Transform qualifications based on actual schema
-            qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map(jdq => ({
-              id: jdq.qualification.id,
-              name: jdq.qualification.name,
-              isActive: jdq.qualification.isActive,
-            })) || [],
-            
-            // Salary range from jobDetails
-            salaryRange: candidateJob.job?.jobDetails ? {
-              min: candidateJob.job.jobDetails.minSalary,
-              max: candidateJob.job.jobDetails.maxSalary,
-              currency: candidateJob.job.country?.currency,
-              currencySymbol: candidateJob.job.country?.currencySymbol,
-              formatted: candidateJob.job.jobDetails.minSalary && candidateJob.job.jobDetails.maxSalary
-                ? `${candidateJob.job.country?.currencySymbol || ''}${candidateJob.job.jobDetails.minSalary} - ${candidateJob.job.country?.currencySymbol || ''}${candidateJob.job.jobDetails.maxSalary}`
+          resumes: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              resumeUrl: true,
+              parsedData: true,
+              uploadedAt: true,
+            },
+            orderBy: { uploadedAt: 'desc' },
+          },
+          testReports: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              reportData: true,
+              score: true,
+              passed: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+      }),
+      prisma.candidateJob.count({ where: candidateJobWhere }),
+
+      // Unique jobRole
+      prisma.jobRole.findMany({
+        where: {
+          jobs: { some: { candidateJobs: { some: candidateJobWhere } } }
+        },
+        distinct: ["id"],
+        select: { id: true, name: true }
+      }),
+
+      // Unique Countries
+      prisma.country.findMany({
+        where: {
+          jobs: { some: { candidateJobs: { some: candidateJobWhere } } }
+        },
+        distinct: ["id"],
+        select: { id: true, name: true }
+      }),
+
+      //  Unique Projects
+      prisma.project.findMany({
+        where: {
+          jobs: { some: { candidateJobs: { some: candidateJobWhere } } }
+        },
+        distinct: ["id"],
+        select: { id: true, name: true }
+      })
+
+    ]);
+
+    // 📊 Enhanced candidate mapping based on actual schema
+    const candidates = candidateJobs.map(candidateJob => {
+      const latestTestReport = candidateJob.testReports?.[0];
+      const latestResume = candidateJob.resumes?.[0];
+
+      return {
+        candidateJobId: candidateJob.id,
+        status: candidateJob.status,
+        testLink: candidateJob.testLink,
+        testSentAt: candidateJob.testSentAt,
+        testCompletedAt: candidateJob.testCompletedAt,
+        appliedAt: candidateJob.createdAt,
+        updatedAt: candidateJob.updatedAt,
+
+        candidate: candidateJob.candidate ? {
+          ...candidateJob.candidate,
+          fullName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`.trim(),
+        } : null,
+
+        job: candidateJob.job ? {
+          ...candidateJob.job,
+          // Transform skills based on actual schema
+          skills: candidateJob.job?.jobSkills?.map(js => ({
+            id: js.skill.id,
+            name: js.skill.name,
+            type: js.type, // PRIMARY or SECONDARY
+            level: js.skillLevel ? {
+              id: js.skillLevel.id,
+              name: js.skillLevel.name,
+              minExp: js.skillLevel.minExp,
+              maxExp: js.skillLevel.maxExp,
+              experienceRange: js.skillLevel.minExp && js.skillLevel.maxExp
+                ? `${js.skillLevel.minExp}-${js.skillLevel.maxExp} years`
                 : null,
             } : null,
+          })) || [],
+
+          // Transform qualifications based on actual schema
+          qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map(jdq => ({
+            id: jdq.qualification.id,
+            name: jdq.qualification.name,
+            isActive: jdq.qualification.isActive,
+          })) || [],
+
+          // Salary range from jobDetails
+          salaryRange: candidateJob.job?.jobDetails ? {
+            min: candidateJob.job.jobDetails.minSalary,
+            max: candidateJob.job.jobDetails.maxSalary,
+            currency: candidateJob.job.country?.currency,
+            currencySymbol: candidateJob.job.country?.currencySymbol,
+            formatted: candidateJob.job.jobDetails.minSalary && candidateJob.job.jobDetails.maxSalary
+              ? `${candidateJob.job.country?.currencySymbol || ''}${candidateJob.job.jobDetails.minSalary} - ${candidateJob.job.country?.currencySymbol || ''}${candidateJob.job.jobDetails.maxSalary}`
+              : null,
           } : null,
-          
-          resumes: candidateJob.resumes || [],
-          testReports: candidateJob.testReports || [],
-          
-          // Computed fields
-          latestTestScore: latestTestReport?.score ?? null,
-          latestTestPassed: latestTestReport?.passed ?? null,
-          hasResume: (candidateJob.resumes?.length || 0) > 0,
-          hasTestReport: (candidateJob.testReports?.length || 0) > 0,
-          latestResumeDate: latestResume?.uploadedAt ?? null,
-          daysSinceApplied: Math.floor((Date.now() - new Date(candidateJob.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
-          
-          // Test requirement info
-          isTestRequired: candidateJob.job?.isTestRequired ?? false,
-          testStatus: candidateJob.testSentAt && candidateJob.testCompletedAt ? 'completed' :
-                     candidateJob.testSentAt ? 'sent' : 
-                     candidateJob.job?.isTestRequired ? 'pending' : 'not_required',
-        };
-      });
-  
-      // 📈 Response with detailed metadata
-      successResponse(res, {
-        pagination: {
-          page: pageNumber,
-          limit: pageSize,
-          totalPages: Math.ceil(total / pageSize),
-          totalItems: total,
-          hasNextPage: pageNumber < Math.ceil(total / pageSize),
-          hasPrevPage: pageNumber > 1,
+        } : null,
+
+        resumes: candidateJob.resumes || [],
+        testReports: candidateJob.testReports || [],
+
+        // Computed fields
+        latestTestScore: latestTestReport?.score ?? null,
+        latestTestPassed: latestTestReport?.passed ?? null,
+        hasResume: (candidateJob.resumes?.length || 0) > 0,
+        hasTestReport: (candidateJob.testReports?.length || 0) > 0,
+        latestResumeDate: latestResume?.uploadedAt ?? null,
+        daysSinceApplied: Math.floor((Date.now() - new Date(candidateJob.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
+
+        // Test requirement info
+        isTestRequired: candidateJob.job?.isTestRequired ?? false,
+        testStatus: candidateJob.testSentAt && candidateJob.testCompletedAt ? 'completed' :
+          candidateJob.testSentAt ? 'sent' :
+            candidateJob.job?.isTestRequired ? 'pending' : 'not_required',
+      };
+    });
+
+    // 📈 Response with detailed metadata
+    successResponse(res, {
+      pagination: {
+        page: pageNumber,
+        limit: pageSize,
+        totalPages: Math.ceil(total / pageSize),
+        totalItems: total,
+        hasNextPage: pageNumber < Math.ceil(total / pageSize),
+        hasPrevPage: pageNumber > 1,
+      },
+
+      appliedFilters: {
+        search: Array.isArray(search) ? search : (search ? [search] : []),
+        jobIds: jobIds || [],
+        countryIds: countryIds || [],
+        projectIds: projectIds || [],
+        jobRoleIds: jobRoleIds || [],
+        jobTypeIds: jobTypeIds || [],
+        skillIds: skillIds || [],
+        employmentTypeIds: employmentTypeIds || [],
+        workingConditionIds: workingConditionIds || [],
+        statuses: statuses || [],
+        qualificationIds: qualificationIds || [],
+        skillLevelIds: skillLevelIds || [],
+        skillTypes: skillTypes || [],
+        salaryRange: {
+          min: minSalary || null,
+          max: maxSalary || null,
         },
-        
-        appliedFilters: {
-          search: Array.isArray(search) ? search : (search ? [search] : []),
-          jobIds: jobIds || [],
-          countryIds: countryIds || [],
-          projectIds: projectIds || [],
-          jobRoleIds: jobRoleIds || [],
-          jobTypeIds: jobTypeIds || [],
-          skillIds: skillIds || [],
-          employmentTypeIds: employmentTypeIds || [],
-          workingConditionIds: workingConditionIds || [],
-          statuses: statuses || [],
-          qualificationIds: qualificationIds || [],
-          skillLevelIds: skillLevelIds || [],
-          skillTypes: skillTypes || [],
-          salaryRange: {
-            min: minSalary || null,
-            max: maxSalary || null,
+        skillExperienceRange: {
+          min: minSkillExp || null,
+          max: maxSkillExp || null,
+        },
+        dateRanges: {
+          applied: {
+            after: appliedAfter || null,
+            before: appliedBefore || null,
           },
-          skillExperienceRange: {
-            min: minSkillExp || null,
-            max: maxSkillExp || null,
+          testCompleted: {
+            after: testCompletedAfter || null,
+            before: testCompletedBefore || null,
           },
-          dateRanges: {
-            applied: {
-              after: appliedAfter || null,
-              before: appliedBefore || null,
-            },
-            testCompleted: {
-              after: testCompletedAfter || null,
-              before: testCompletedBefore || null,
-            },
-            testSent: {
-              after: testSentAfter || null,
-              before: testSentBefore || null,
-            },
-          },
-          booleanFilters: {
-            testPassed,
-            hasResume,
-            hasTestReport,
-            isActive,
-            isTestRequired,
-            includeInactive,
+          testSent: {
+            after: testSentAfter || null,
+            before: testSentBefore || null,
           },
         },
-        
-        sorting: {
-          sortBy: safeSortBy,
-          order: safeOrder,
+        booleanFilters: {
+          testPassed,
+          hasResume,
+          hasTestReport,
+          isActive,
+          isTestRequired,
+          includeInactive,
         },
-        
-        candidates,
-      });
-    } catch (error) {
-      console.error('Error fetching candidates:', error);
-      errorResponse(res, error, 'Failed to fetch candidates');
-    }
-  };
+      },
+
+      sorting: {
+        sortBy: safeSortBy,
+        order: safeOrder,
+      },
+
+      candidates,
+      filters: {
+        jobRoles,
+        countries,
+        projects
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching candidates:', error);
+    errorResponse(res, error, 'Failed to fetch candidates');
+  }
+};
