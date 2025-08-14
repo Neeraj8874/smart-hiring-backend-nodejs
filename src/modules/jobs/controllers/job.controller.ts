@@ -893,8 +893,15 @@ interface GetJobsRequest {
           },
         },
       };
+
+      const filteredJobIds = (
+        await prisma.job.findMany({
+          where: whereClause,
+          select: { id: true },
+        })
+      ).map((j) => j.id);
   
-      const [jobs, total] = await Promise.all([
+      const [jobs, total, jobRoles, countries, projects] = await Promise.all([
         prisma.job.findMany({
           skip,
           take: pageSize,
@@ -903,6 +910,29 @@ interface GetJobsRequest {
           include: includeClause,
         }),
         prisma.job.count({ where: whereClause }),
+        prisma.jobRole.findMany({
+          where: {
+            jobs: { some: { id: { in: filteredJobIds } } },
+          },
+          distinct: ["id"],
+          select: { id: true, name: true },
+        }),
+
+        prisma.country.findMany({
+          where: {
+            jobs: { some: { id: { in: filteredJobIds } } },
+          },
+          distinct: ["id"],
+          select: { id: true, name: true },
+        }),
+
+        prisma.project.findMany({
+          where: {
+            jobs: { some: { id: { in: filteredJobIds } } },
+          },
+          distinct: ["id"],
+          select: { id: true, name: true },
+        }),
       ]);
   
       // 📊 Enhanced job mapping with computed fields and null safety
@@ -1075,6 +1105,11 @@ interface GetJobsRequest {
           },
           
           jobs: enhancedJobs,
+          filters: {
+            jobRoles,
+            countries,
+            projects
+          }
         },
         {},
         'Jobs fetched successfully',
