@@ -7,25 +7,27 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ============= USER & AUTHENTICATION MODELS =============
+
 model User {
   id                 String              @id @default(uuid())
   name               String
   email              String              @unique
   password           String
-  roleId             String              @map("role_id")
   isActive           Boolean             @default(true) @map("is_active")
   loginAttempt       UserLoginAttempt?
   passwordResetToken PasswordResetToken?
-  role               Role                @relation(fields: [roleId], references: [id])
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
+  
+  // Job Status relations
   createdStatuses    JobStatus[]         @relation("JobStatusCreatedBy")
   updatedStatuses    JobStatus[]         @relation("JobStatusUpdatedBy")
 
- // relations
+  // Role-based relations (many-to-many only)
   userRoles        UserRole[]
-  histories        RoleHistory[]     @relation("TargetUserRoleHistory")   // role changes FOR this user
-  changedHistories RoleHistory[]     @relation("ChangedByRoleHistory")    // role changes made BY this user
+  histories        RoleHistory[]     @relation("TargetUserRoleHistory")
+  changedHistories RoleHistory[]     @relation("ChangedByRoleHistory")
   auditLogs        AuditLog[]        @relation("ActorAuditLogs")
 
   @@map("users")
@@ -33,7 +35,7 @@ model User {
 
 model UserLoginAttempt {
   id             String    @id @default(uuid())
-  userId         String    @map("user_id")
+  userId         String    @unique @map("user_id")
   failedAttempts Int       @default(0) @map("failed_attempts")
   isLocked       Boolean   @default(false) @map("is_locked")
   lockExpiresAt  DateTime? @map("lock_expires_at")
@@ -42,7 +44,6 @@ model UserLoginAttempt {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  @@unique([userId])
   @@map("user_login_attempts")
 }
 
@@ -58,39 +59,52 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
+// ============= ROLE & PERMISSION MODELS =============
+
 model Role {
   id        String   @id @default(uuid())
-  name      RoleName @unique
+  name      String   @unique
+  key       String   @unique
   isActive  Boolean  @default(true) @map("is_active")
-  users     User[]
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  // relations
+  // Relations
   userRoles     UserRole[]
   rolePerms     RolePermission[]
 
   @@map("roles")
 }
 
+model Resource {
+  id          String   @id @default(uuid())
+  name        String        @unique // "JOB", "CANDIDATE", "REPORT"
+  description String?
+  permissions Permission[]
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  @@map("resources")
+}
+
 model Permission {
-  id        String       @id @default(uuid())
-  resource  String
-  action    String
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id          String   @id @default(uuid())
+  name        String        // "CREATE", "UPDATE", "LIST", "DELETE"
+  key         String        @unique
+  resourceId  String           @map("resource_id")
+  resource    Resource      @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  rolePermissions RolePermission[]
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
 
-  rolePerms RolePermission[]
-
-  @@unique([resource, action], name: "resource_action_unique")
   @@map("permissions")
 }
 
 model UserRole {
   id        String   @id @default(uuid())
-  user      User     @relation(fields: [userId], references: [id])
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId    String
-  role      Role     @relation(fields: [roleId], references: [id])
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
   roleId    String
   assignedAt DateTime @default(now()) @map("assigned_at")
   createdAt DateTime @default(now()) @map("created_at")
@@ -103,61 +117,58 @@ model UserRole {
 
 model RolePermission {
   id           String     @id @default(uuid())
-  role         Role       @relation(fields: [roleId], references: [id])
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   roleId       String
-  permission   Permission @relation(fields: [permissionId], references: [id])
-  permissionId String
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  permissionId String        @map("permission_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
 
- @@unique([roleId, permissionId], name: "role_permission_unique")
+  @@unique([roleId, permissionId], name: "role_permission_unique")
   @@index([permissionId])
   @@map("role_permissions")
 }
 
-/**
- RoleHistory keeps a record of any change of roles for a user.
- - `user` is the target user whose role changed
- - `changedBy` is the user who performed the change (admin/operator)
- We name both relations so Prisma can disambiguate them.
-*/
 model RoleHistory {
   id          String   @id @default(uuid())
 
-  // the user whose roles changed
-  user        User     @relation("TargetUserRoleHistory", fields: [userId], references: [id])
+  // The user whose roles changed
+  user        User     @relation("TargetUserRoleHistory", fields: [userId], references: [id], onDelete: Cascade)
   userId      String
 
-   // role involved (optional - could be null for some aggregated changes)
+  // Role involved (optional - could be null for some aggregated changes)
   oldRoleId   String?  @map("old_role_id") // nullable for initial assignment
   newRoleId   String?  @map("new_role_id") // nullable for revoke (if oldRoleId present)
 
-  // who made the change
+  // Who made the change
   changedBy   User     @relation("ChangedByRoleHistory", fields: [changedById], references: [id])
-  changedById String
+  changedById String   @map("changed_by_id")
 
   changeType  String   @map("change_type") // "assigned" | "revoked" | "updated"
   reason      String?  // optional note
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
+  @@index([userId])
+  @@index([changedById])
   @@map("role_histories")
 }
 
-/**
- AuditLog stores generic audit events
-*/
 model AuditLog {
-  id          String   @id @default(uuid())
+  id        String   @id @default(uuid())
   actor     User     @relation("ActorAuditLogs", fields: [actorId], references: [id])
-  actorId     String
-  action      String   // e.g., "assign_role", "revoke_role", "create_permission"
-  meta        Json?    // additional data (old/new, request id, etc.)
+  actorId   String   @map("actor_id")
+  action    String   // e.g., "assign_role", "revoke_role", "create_permission"
+  meta      Json?    // additional data (old/new, request id, etc.)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  @@index([actorId])
+  @@index([action])
   @@map("audit_logs")
 }
+
+// ============= CANDIDATE MODELS =============
 
 model Candidate {
   id            String         @id @default(uuid())
@@ -171,8 +182,62 @@ model Candidate {
   updatedAt     DateTime       @updatedAt @map("updated_at")
   deletedAt     DateTime?      @map("deleted_at")
 
+  @@index([email])
   @@map("candidates")
 }
+
+model CandidateJob {
+  id              String                @id @default(uuid())
+  candidate       Candidate             @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  candidateId     String                @map("candidate_id")
+  job             Job                   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  jobId           String                @map("job_id")
+  status          String                @default("Applied")
+  testLink        String?               @map("test_link")
+  testSentAt      DateTime?             @map("test_sent_at")
+  testCompletedAt DateTime?             @map("test_completed_at")
+  resumes         CandidateResume[]
+  testReports     CandidateTestReport[]
+  isActive        Boolean               @default(true) @map("is_active")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  deletedAt       DateTime?             @map("deleted_at")
+
+  @@index([candidateId])
+  @@index([jobId])
+  @@index([status])
+  @@map("candidate_jobs")
+}
+
+model CandidateResume {
+  id             String       @id @default(uuid())
+  candidateJob   CandidateJob @relation(fields: [candidateJobId], references: [id], onDelete: Cascade)
+  candidateJobId String       @map("candidate_job_id")
+  resumeUrl      String       @map("resume_url")
+  parsedData     Json?        @map("parsed_data")
+  uploadedAt     DateTime     @default(now()) @map("uploaded_at")
+  isActive       Boolean      @default(true) @map("is_active")
+
+  @@index([candidateJobId])
+  @@map("candidate_resumes")
+}
+
+model CandidateTestReport {
+  id             String       @id @default(uuid())
+  candidateJob   CandidateJob @relation(fields: [candidateJobId], references: [id], onDelete: Cascade)
+  candidateJobId String       @map("candidate_job_id")
+  reportData     Json?        @map("report_data")
+  score          Int?
+  passed         Boolean?
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  @@index([candidateJobId])
+  @@map("candidate_test_reports")
+}
+
+// ============= JOB MODELS =============
 
 model Job {
   id                 String         @id @default(uuid())
@@ -187,23 +252,32 @@ model Job {
   isTestRequired     Boolean        @default(true) @map("is_test_required")
   employmentTypeId   String?        @map("employment_type_id")
   workingConditionId String?        @map("working_condition_id")
+  currentStatusId    String?        @map("current_status_id")
+  
+  // Relations
   candidateJobs      CandidateJob[]
   jobSkills          JobSkill[]
-  jobStatuses        JobStatus[]    @relation("JobToStatuses") // history
-  currentStatus      JobStatus?     @relation("CurrentJobStatus", fields: [currentStatusId], references: [id]) // current
-  currentStatusId    String?
-  jobDetails         JobDetail? // ← relation to dynamic fields
-
+  jobStatuses        JobStatus[]    @relation("JobToStatuses")
+  currentStatus      JobStatus?     @relation("CurrentJobStatus", fields: [currentStatusId], references: [id])
+  jobDetails         JobDetail?
+  
+  // Foreign key relations
   jobRole          JobRole           @relation(fields: [jobRoleId], references: [id])
   country          Country           @relation(fields: [countryId], references: [id])
   jobType          JobType           @relation(fields: [jobTypeId], references: [id])
   project          Project           @relation(fields: [projectId], references: [id])
   employmentType   EmploymentType?   @relation(fields: [employmentTypeId], references: [id])
   workingCondition WorkingCondition? @relation(fields: [workingConditionId], references: [id])
+  
   createdAt        DateTime          @default(now()) @map("created_at")
   updatedAt        DateTime          @updatedAt @map("updated_at")
   deletedAt        DateTime?         @map("deleted_at")
 
+  @@index([jobRoleId])
+  @@index([countryId])
+  @@index([jobTypeId])
+  @@index([projectId])
+  @@index([currentStatusId])
   @@map("jobs")
 }
 
@@ -211,9 +285,9 @@ model JobStatus {
   id               String         @id @default(uuid())
   isActive         Boolean        @default(true) @map("is_active")
   status           JobStatusValue
-  job              Job            @relation("JobToStatuses", fields: [jobId], references: [id]) // history
-  jobId            String
-  jobsWhereCurrent Job[]          @relation("CurrentJobStatus") // used as current status in Job
+  job              Job            @relation("JobToStatuses", fields: [jobId], references: [id], onDelete: Cascade)
+  jobId            String         @map("job_id")
+  jobsWhereCurrent Job[]          @relation("CurrentJobStatus")
   createdById      String         @map("created_by_id")
   updatedById      String         @map("updated_by_id")
   createdBy        User           @relation("JobStatusCreatedBy", fields: [createdById], references: [id])
@@ -221,19 +295,20 @@ model JobStatus {
   createdAt        DateTime       @default(now()) @map("created_at")
   updatedAt        DateTime       @updatedAt @map("updated_at")
 
+  @@index([jobId])
+  @@index([status])
   @@map("job_status")
 }
 
 model JobDetail {
   id                    String         @id @default(uuid())
-  jobId                 String         @unique
+  jobId                 String         @unique @map("job_id")
   minSalary             Int?           @map("min_salary")
   maxSalary             Int?           @map("max_salary")
   workingConditionNote  String?        @map("working_condition_note")
   isActive              Boolean        @default(true) @map("is_active")
   job                   Job            @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  jobDetailQualifications     JobDetailQualification[]
-
+  jobDetailQualifications JobDetailQualification[]
   createdAt             DateTime       @default(now()) @map("created_at")
   updatedAt             DateTime       @updatedAt @map("updated_at")
 
@@ -252,78 +327,36 @@ model Qualification {
 }
 
 model JobDetailQualification {
-  id           String         @id @default(uuid())
-  jobDetail    JobDetail      @relation(fields: [jobDetailId], references: [id], onDelete: Cascade)
-  jobDetailId  String         @map("job_detail_id")
-  qualification Qualification @relation(fields: [qualificationId], references: [id])
-  qualificationId String      @map("qualification_id")
-  isActive  Boolean    @default(true) @map("is_active")
-  createdAt DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime   @updatedAt @map("updated_at")
+  id              String         @id @default(uuid())
+  jobDetail       JobDetail      @relation(fields: [jobDetailId], references: [id], onDelete: Cascade)
+  jobDetailId     String         @map("job_detail_id")
+  qualification   Qualification  @relation(fields: [qualificationId], references: [id], onDelete: Cascade)
+  qualificationId String         @map("qualification_id")
+  isActive        Boolean        @default(true) @map("is_active")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
 
   @@unique([jobDetailId, qualificationId])
   @@map("job_detail_qualifications")
 }
 
-model CandidateJob {
-  id              String                @id @default(uuid())
-  candidate       Candidate             @relation(fields: [candidateId], references: [id])
-  candidateId     String                @map("candidate_id")
-  job             Job                   @relation(fields: [jobId], references: [id])
-  jobId           String                @map("job_id")
-  status          String                @default("Applied")
-  testLink        String?               @map("test_link")
-  testSentAt      DateTime?             @map("test_sent_at")
-  testCompletedAt DateTime?             @map("test_completed_at")
-  resumes         CandidateResume[]
-  testReports     CandidateTestReport[]
-  createdAt       DateTime              @default(now()) @map("created_at")
-  updatedAt       DateTime              @updatedAt @map("updated_at")
-  deletedAt       DateTime?             @map("deleted_at")
-  isActive        Boolean               @default(true) @map("is_active")
-
-  @@map("candidate_jobs")
-}
-
-model CandidateResume {
-  id             String       @id @default(uuid())
-  candidateJob   CandidateJob @relation(fields: [candidateJobId], references: [id])
-  candidateJobId String       @map("candidate_job_id")
-  resumeUrl      String       @map("resume_url")
-  parsedData     Json?        @map("parsed_data")
-  uploadedAt     DateTime     @default(now()) @map("uploaded_at")
-  isActive       Boolean      @default(true) @map("is_active")
-
-  @@map("candidate_resumes")
-}
-
-model CandidateTestReport {
-  id             String       @id @default(uuid())
-  candidateJob   CandidateJob @relation(fields: [candidateJobId], references: [id])
-  candidateJobId String       @map("candidate_job_id")
-  reportData     Json?        @map("report_data")
-  score          Int?
-  passed         Boolean?
-  createdAt      DateTime     @default(now()) @map("created_at")
-  updatedAt      DateTime     @updatedAt @map("updated_at")
-  isActive       Boolean      @default(true) @map("is_active")
-
-  @@map("candidate_test_reports")
-}
+// ============= SKILLS MODELS =============
 
 model JobSkill {
-  id        String     @id @default(uuid())
-  job       Job        @relation(fields: [jobId], references: [id])
-  jobId     String     @map("job_id")
-  skill     Skill      @relation(fields: [skillId], references: [id])
-  skillId   String     @map("skill_id")
-  type      SkillType // PRIMARY or SECONDARY
-  skillLevelId   String      @map("skill_level_id")
-  skillLevel     SkillLevel  @relation(fields: [skillLevelId], references: [id])
-  isActive  Boolean    @default(true) @map("is_active")
-  createdAt DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime   @updatedAt @map("updated_at")
+  id           String     @id @default(uuid())
+  job          Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  jobId        String     @map("job_id")
+  skill        Skill      @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  skillId      String     @map("skill_id")
+  type         SkillType  // PRIMARY or SECONDARY
+  skillLevelId String     @map("skill_level_id")
+  skillLevel   SkillLevel @relation(fields: [skillLevelId], references: [id])
+  isActive     Boolean    @default(true) @map("is_active")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
 
+  @@index([jobId])
+  @@index([skillId])
   @@map("job_skills")
 }
 
@@ -341,8 +374,8 @@ model Skill {
 model SkillLevel {
   id        String     @id @default(uuid())
   name      String     @unique
-  minExp Float?   @map("min_exp")  // in years
-  maxExp Float?   @map("max_exp")  // in years
+  minExp    Float?     @map("min_exp")  // in years
+  maxExp    Float?     @map("max_exp")  // in years
   jobSkills JobSkill[]
   isActive  Boolean    @default(true) @map("is_active")
   createdAt DateTime   @default(now()) @map("created_at")
@@ -356,9 +389,11 @@ enum SkillType {
   SECONDARY
 }
 
+// ============= LOOKUP/REFERENCE MODELS =============
+
 model JobRole {
   id        String   @id @default(uuid())
-  name     String   @unique
+  name      String   @unique
   isActive  Boolean  @default(true) @map("is_active")
   jobs      Job[]
   createdAt DateTime @default(now()) @map("created_at")
@@ -368,14 +403,14 @@ model JobRole {
 }
 
 model Country {
-  id        String   @id @default(uuid())
-  name      String   @unique
-  currency  String?
-  currencySymbol  String? @map("currency_symbol")
-  isActive  Boolean  @default(true) @map("is_active")
-  jobs      Job[]
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id             String   @id @default(uuid())
+  name           String   @unique
+  currency       String?
+  currencySymbol String?  @map("currency_symbol")
+  isActive       Boolean  @default(true) @map("is_active")
+  jobs           Job[]
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   @@map("countries")
 }
@@ -428,12 +463,4 @@ enum JobStatusValue {
   DRAFT
   OPEN
   CLOSED
-}
-
-enum RoleName {
-  TALENT_ACQUISITION
-  HIRING_MANAGER
-  ADMIN_IT
-  SUPERADMIN
-  LEADERSHIP
 }

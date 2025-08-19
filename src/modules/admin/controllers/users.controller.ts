@@ -41,10 +41,9 @@ export const getUsers = async (req: Request, res: Response) => {
           id: true,
           name: true,
           email: true,
-          role: {
+          userRoles: {
             select: {
               id: true,
-              name: true,
             },
           },
           createdAt: true,
@@ -98,6 +97,129 @@ export const resetUserPassword = async (req: Request, res: Response): Promise<vo
 // Create New User (by SuperAdmin Only)
 export const createUser = async (req: Request, res: Response): Promise<void> => {
   try {
+    const { name, email, password, roleIds } = req.body; // Changed roleId to roleIds (array)
+
+    if (!email || !isValidEmail(email)) {
+      errorResponse(res, {}, {}, AUTH_MESSAGES.INVALID_EMAIL_ID, HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    const doesUserExist = await prisma.user.findUnique({ where: { email } });
+
+    // Check if User already exists or not
+    if (doesUserExist) {
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_EXIST, HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    // Validate Password
+    if (!password || !isValidPassword(password)) {
+      errorResponse(res, {}, {}, AUTH_MESSAGES.INVALID_PASSWORD, HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    // Check RoleIds - now expects array, but handle single role for backward compatibility
+    let rolesToAssign: string[] = [];
+    
+    if (roleIds) {
+      // Handle both single role (string) and multiple roles (array)
+      rolesToAssign = Array.isArray(roleIds) ? roleIds : [roleIds];
+    } else {
+      errorResponse(res, {}, {}, ADMIN_MESSAGES.ROLE_NOT_FOUND, HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    // Validate that at least one role is provided
+    if (rolesToAssign.length === 0) {
+      errorResponse(res, {}, {}, ADMIN_MESSAGES.ROLE_NOT_FOUND, HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    // Check if all roles exist
+    const roleRecords = await prisma.role.findMany({
+      where: { 
+        id: { in: rolesToAssign },
+        isActive: true 
+      },
+    });
+
+    if (roleRecords.length !== rolesToAssign.length) {
+      const foundRoleIds = roleRecords.map(role => role.id);
+      const missingRoleIds = rolesToAssign.filter(roleId => !foundRoleIds.includes(roleId));
+      errorResponse(
+        res, 
+        { missingRoleIds }, 
+        {}, 
+        `Roles not found: ${missingRoleIds.join(', ')}`, 
+        HTTP_STATUS.NOT_FOUND
+      );
+      return;
+    }
+
+    // Hash password
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    // Create user with roles in a transaction
+    const result = await prisma.$transaction(async (tx) => {
+      // Create user
+      const newUser = await tx.user.create({
+        data: {
+          name,
+          email,
+          password: hashedPassword,
+        },
+      });
+
+      // Create user-role relationships
+      const userRoleData = rolesToAssign.map(roleId => ({
+        userId: newUser.id,
+        roleId: roleId,
+      }));
+
+      await tx.userRole.createMany({
+        data: userRoleData,
+      });
+
+      // Return user with roles
+      return await tx.user.findUnique({
+        where: { id: newUser.id },
+        include: {
+          userRoles: {
+            include: {
+              role: {
+                select: {
+                  id: true,
+                  name: true,
+                  key: true,
+                }
+              }
+            }
+          }
+        },
+      });
+    });
+
+    // Transform the response to make it cleaner
+    const responseUser = {
+      id: result!.id,
+      name: result!.name,
+      email: result!.email,
+      isActive: result!.isActive,
+      roles: result!.userRoles.map(ur => ur.role),
+      createdAt: result!.createdAt,
+      updatedAt: result!.updatedAt,
+    };
+
+    successResponse(res, responseUser, {}, 'User Created Successfully!', HTTP_STATUS.CREATED);
+  } catch (err) {
+    console.error('Create user error:', err);
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
+  }
+};
+
+// Alternative version if you want to keep single role assignment for simplicity
+export const createUserSingleRole = async (req: Request, res: Response): Promise<void> => {
+  try {
     const { name, email, password, roleId } = req.body;
 
     if (!email || !isValidEmail(email)) {
@@ -107,51 +229,78 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
 
     const doesUserExist = await prisma.user.findUnique({ where: { email } });
 
-    // Check if User user already exist or not
     if (doesUserExist) {
       errorResponse(res, {}, {}, AUTH_MESSAGES.USER_EXIST, HTTP_STATUS.BAD_REQUEST);
       return;
     }
 
-    // Validate Password
     if (!password || !isValidPassword(password)) {
-      errorResponse(res, {}, {}, AUTH_MESSAGES.INVALID_PASSWORD, 400);
+      errorResponse(res, {}, {}, AUTH_MESSAGES.INVALID_PASSWORD, HTTP_STATUS.BAD_REQUEST);
       return;
     }
 
-    // Check RoleId
     if (!roleId) {
-      errorResponse(res, {}, {}, ADMIN_MESSAGES.ROLE_NOT_FOUND, HTTP_STATUS.NOT_FOUND)
+      errorResponse(res, {}, {}, ADMIN_MESSAGES.ROLE_NOT_FOUND, HTTP_STATUS.BAD_REQUEST);
       return;
     }
 
-    // Check if role exists
-    const roleRecord = await prisma.role.findUnique({
-      where: { id: roleId },
+    // Check if role exists and is active
+    const roleRecord = await prisma.role.findFirst({
+      where: { 
+        id: roleId,
+        isActive: true 
+      },
     });
 
     if (!roleRecord) {
       errorResponse(res, {}, {}, ADMIN_MESSAGES.ROLE_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
-      return
+      return;
     }
 
-    // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create user
-    const user = await prisma.user.create({
-      data: {
-        name,
-        email,
-        password: hashedPassword,
-        roleId: roleRecord.id,
-      },
-      include: {
-        role: true,
-      },
+    // Create user with role assignment in transaction
+    const result = await prisma.$transaction(async (tx) => {
+      const newUser = await tx.user.create({
+        data: {
+          name,
+          email,
+          password: hashedPassword,
+          userRoles: {
+            create: {
+              roleId: roleId,
+            }
+          }
+        },
+        include: {
+          userRoles: {
+            include: {
+              role: {
+                select: {
+                  id: true,
+                  name: true,
+                  key: true,
+                }
+              }
+            }
+          }
+        },
+      });
+
+      return newUser;
     });
 
-    successResponse(res, user, {}, 'User Created Successfully!', HTTP_STATUS.OK);
+    const responseUser = {
+      id: result.id,
+      name: result.name,
+      email: result.email,
+      isActive: result.isActive,
+      roles: result.userRoles.map(ur => ur.role),
+      createdAt: result.createdAt,
+      updatedAt: result.updatedAt,
+    };
+
+    successResponse(res, responseUser, {}, 'User Created Successfully!', HTTP_STATUS.CREATED);
   } catch (err) {
     console.error('Create user error:', err);
     errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
