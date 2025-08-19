@@ -40,6 +40,7 @@ model UserLoginAttempt {
   isLocked       Boolean   @default(false) @map("is_locked")
   lockExpiresAt  DateTime? @map("lock_expires_at")
   lastFailedAt   DateTime? @map("last_failed_at")
+  isActive           Boolean             @default(true) @map("is_active")
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
@@ -52,6 +53,7 @@ model PasswordResetToken {
   userId    String   @unique @map("user_id")
   token     String   @unique
   expiresAt DateTime @map("expires_at")
+  isActive           Boolean             @default(true) @map("is_active")
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -80,6 +82,7 @@ model Resource {
   id          String   @id @default(uuid())
   name        String        @unique // "JOB", "CANDIDATE", "REPORT"
   description String?
+  isActive           Boolean             @default(true) @map("is_active")
   permissions Permission[]
   createdAt   DateTime      @default(now()) @map("created_at")
   updatedAt   DateTime      @updatedAt @map("updated_at")
@@ -91,6 +94,7 @@ model Permission {
   id          String   @id @default(uuid())
   name        String        // "CREATE", "UPDATE", "LIST", "DELETE"
   key         String        @unique
+  isActive           Boolean             @default(true) @map("is_active")
   resourceId  String           @map("resource_id")
   resource    Resource      @relation(fields: [resourceId], references: [id], onDelete: Cascade)
   rolePermissions RolePermission[]
@@ -106,6 +110,7 @@ model UserRole {
   userId    String
   role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
   roleId    String
+  isActive           Boolean             @default(true) @map("is_active")
   assignedAt DateTime @default(now()) @map("assigned_at")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -119,6 +124,7 @@ model RolePermission {
   id           String     @id @default(uuid())
   role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   roleId       String
+  isActive           Boolean             @default(true) @map("is_active")
   permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
   permissionId String        @map("permission_id")
   createdAt    DateTime   @default(now()) @map("created_at")
@@ -135,6 +141,7 @@ model RoleHistory {
   // The user whose roles changed
   user        User     @relation("TargetUserRoleHistory", fields: [userId], references: [id], onDelete: Cascade)
   userId      String
+  isActive           Boolean             @default(true) @map("is_active")
 
   // Role involved (optional - could be null for some aggregated changes)
   oldRoleId   String?  @map("old_role_id") // nullable for initial assignment
@@ -157,6 +164,7 @@ model RoleHistory {
 model AuditLog {
   id        String   @id @default(uuid())
   actor     User     @relation("ActorAuditLogs", fields: [actorId], references: [id])
+  isActive           Boolean             @default(true) @map("is_active")
   actorId   String   @map("actor_id")
   action    String   // e.g., "assign_role", "revoke_role", "create_permission"
   meta      Json?    // additional data (old/new, request id, etc.)

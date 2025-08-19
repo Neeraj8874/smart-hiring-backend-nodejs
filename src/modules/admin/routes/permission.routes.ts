@@ -1,13 +1,20 @@
 import express from 'express';
-import { verifyToken, isSuperAdmin } from '../../../middleware/authMiddleware';
-import { createPermission, deletePermission, listPermissions } from '../controllers/permission.controller';
+import { verifyToken, isSuperAdmin, requireRoles } from '../../../middleware/authMiddleware';
+import { assignPermissionsToRole, createPermission, deletePermission, getPermission, getRolePermissions, listPermissions, updatePermission } from '../controllers/permission.controller';
+import { RoleName } from '../../../constants/enums';
 
 const router = express.Router();
 
-router.get('/', verifyToken, isSuperAdmin, listPermissions);
-router.post('/', verifyToken, isSuperAdmin, createPermission);
-// router.put('/:id', verifyToken, isSuperAdmin, update);
-router.delete('/:id', verifyToken, isSuperAdmin, deletePermission);
+router.post('/', verifyToken, requireRoles([RoleName.SUPERADMIN]), createPermission);
+router.get('/', verifyToken, requireRoles([RoleName.SUPERADMIN]), listPermissions);
+router.get('/:permissionId', verifyToken, requireRoles([RoleName.SUPERADMIN]), getPermission);
+router.put('/:permissionId', verifyToken, requireRoles([RoleName.SUPERADMIN]), updatePermission);
+router.delete('/:permissionId', verifyToken, requireRoles([RoleName.SUPERADMIN]), deletePermission);
+
+// Roles Permissions
+router.post('/roles/assign-permissions', verifyToken, requireRoles([RoleName.SUPERADMIN, RoleName.ADMIN_IT]), assignPermissionsToRole);
+router.post('/roles/:roleId/permissions', verifyToken, requireRoles([RoleName.SUPERADMIN, RoleName.ADMIN_IT]), getRolePermissions);
+
 
 
 export default router;
