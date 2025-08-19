@@ -1,4 +1,4 @@
-import authUserRoutes from './routes/authUsers.routes'
+import authUserRoutes from './routes/users.routes'
 
 export {
     authUserRoutes
