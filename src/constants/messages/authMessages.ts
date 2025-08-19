@@ -13,5 +13,9 @@ export const ADMIN_MESSAGES = {
     ROLE_CREATED: "Role created successfully!",
     ROLE_UPDATED: "Role updated successfully!",
     ROLE_DELETED: 'Role deleted successfully!',
-    ROLE_ASSIGNED_TO_USERS: 'Role with assigned users cannot be deleted!'
+    ROLE_ASSIGNED_TO_USERS: 'Role with assigned users cannot be deleted!',
+    RESOURCE_FETCHED: "Resource fetched successfully!",
+    RESOURCE_CREATED: "Resource created successfully!",
+    RESOURCE_UPDATED: "Resource updated successfully!",
+    RESOURCE_DELETED: 'Resource deleted successfully!',
 }
