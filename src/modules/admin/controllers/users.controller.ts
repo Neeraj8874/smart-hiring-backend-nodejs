@@ -44,6 +44,13 @@ export const getUsers = async (req: Request, res: Response) => {
           userRoles: {
             select: {
               id: true,
+              role: {              // nested select for related role
+                select: {
+                  id: true,
+                  key: true,
+                  name: true,
+                },
+              },
             },
           },
           createdAt: true,
