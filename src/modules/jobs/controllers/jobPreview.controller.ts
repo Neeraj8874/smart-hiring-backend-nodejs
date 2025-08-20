@@ -254,7 +254,7 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
 
   
       // Generate the PDF from HTML template
-      const htmlTemplatePath = path.join(__dirname, '../templates/JD-template-basic.html');
+      const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-basic.html');
 
       const pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, jobId);
   
