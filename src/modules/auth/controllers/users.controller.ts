@@ -2,11 +2,16 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { getMsalApp, OIDC_SCOPES } from "../../../middleware/auth/msal";
 import { prisma } from '../../../config/db'; // Adjust based on your setup
 import { errorResponse, successResponse } from '../../../utils/response';
 import { isValidEmail, isValidPassword } from '../../../utils/validators';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { AUTH_MESSAGES, ERROR_MESSAGES } from '../../../constants/messages';
+import { RoleName } from '@prisma/client';
+import { challengeFromVerifier, generateVerifier } from '../../../middleware/auth/pkce';
+const msalApp = getMsalApp();
+const DEFAULT_ROLE_KEY = process.env.DEFAULT_ROLE_KEY || "TALENT_ACQUISITION";
 
 // Login
 export const login = async (req: Request, res: Response): Promise<void> => {
@@ -22,8 +27,8 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     // Fetch User with roles
     const user = await prisma.user.findUnique({
       where: { email, isActive: true },
-      include: { 
-        loginAttempt: true, 
+      include: {
+        loginAttempt: true,
         userRoles: {
           include: {
             role: {
@@ -132,14 +137,14 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         failedAttempts: 0,
       },
     });
-    
+
     // Create JWT with user roles
     const roleKeys = activeRoles.map(ur => ur.role.key);
     const token = jwt.sign(
-      { 
-        id: user.id, 
+      {
+        id: user.id,
         email: user.email,
-        roles: roleKeys 
+        roles: roleKeys
       },
       process.env.JWT_SECRET!,
       { expiresIn: '7d' }
@@ -190,9 +195,9 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
 
     // Check if role exists
     const roleRecord = await prisma.role.findFirst({
-      where: { 
+      where: {
         key: roleKey,
-        isActive: true 
+        isActive: true
       },
     });
 
@@ -250,10 +255,10 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
     // Create JWT token
     const roleKeys = result.userRoles.map(ur => ur.role.key);
     const token = jwt.sign(
-      { 
-        id: result.id, 
+      {
+        id: result.id,
         email: result.email,
-        roles: roleKeys 
+        roles: roleKeys
       },
       process.env.JWT_SECRET!,
       { expiresIn: '7d' }
@@ -346,24 +351,24 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
       errorResponse(res, {}, {}, 'Email is Required!', HTTP_STATUS.BAD_REQUEST);
       return;
     }
-  
-    const user = await prisma.user.findUnique({ 
-      where: { email, isActive: true } 
+
+    const user = await prisma.user.findUnique({
+      where: { email, isActive: true }
     });
-  
+
     // Show generic message regardless
     if (!user) {
       errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
       return;
     }
-  
+
     // Generate secure token
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-  
+
     // Delete existing tokens
     await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
-  
+
     await prisma.passwordResetToken.create({
       data: {
         userId: user.id,
@@ -371,9 +376,9 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
         expiresAt,
       },
     });
-  
+
     const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${token}`;
-  
+
     // await sendResetEmail(user.email, resetLink);
     console.log("Password Reset link:", resetLink);
 
@@ -438,5 +443,214 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
   } catch (err) {
     console.error('Reset password error:', err);
     errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
+  }
+};
+
+export const azureRedirect = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const state = crypto.randomBytes(16).toString("hex");
+    const isProd = process.env.NODE_ENV === "production";
+    // PKCE
+    const verifier = generateVerifier(64);
+    const challenge = challengeFromVerifier(verifier);
+
+    // Save for callback (cookies shown for simplicity)
+    res.cookie("msal_state", state, { httpOnly: true, sameSite: "lax", secure: isProd, maxAge: 10 * 60 * 1000 });
+    res.cookie("msal_pkce_v", verifier, { httpOnly: true, sameSite: "lax", secure: isProd, maxAge: 10 * 60 * 1000 });
+
+    const msalApp = getMsalApp();
+
+    const authCodeUrl = await msalApp.getAuthCodeUrl({
+      scopes: OIDC_SCOPES,
+      redirectUri: process.env.AZURE_REDIRECT_URI!,
+      state,
+      codeChallenge: challenge,              // ✅ the HASH, not the verifier
+      codeChallengeMethod: "S256",
+      prompt: "select_account",
+    });
+
+    return res.redirect(authCodeUrl);
+
+  } catch (err) {
+    console.log(err);
+
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+  }
+}
+export const azureCallback = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { code, state } = req.query as { code?: string; state?: string };
+
+    const expectedState = req.cookies["msal_state"];
+    const verifier = req.cookies["msal_pkce_v"];  // <- original verifier
+
+    if (!code || !state || state !== expectedState) {
+      res.status(400).send("Invalid state or code");
+      return;
+    }
+    if (!verifier) {
+      res.status(400).send("Missing PKCE verifier");
+      return;
+    }
+
+    try {
+      const msalApp = getMsalApp();
+      const tokenResult = await msalApp.acquireTokenByCode({
+        code,
+        scopes: OIDC_SCOPES,
+        redirectUri: process.env.AZURE_REDIRECT_URI!,
+        codeVerifier: verifier,   // ✅ send the original verifier here
+      });
+
+      // ... your existing find-or-create user + issue your JWT ...
+      res.clearCookie("msal_state");
+      res.clearCookie("msal_pkce_v");
+      return res.redirect(`/api/auth/azure/complete`);
+    } catch (e) {
+      console.error(e);
+      res.status(401).send("Sign-in failed");
+      return;
+    }
+  } catch (err) {
+    console.log(err);
+
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+  }
+}
+
+export const completeAzureLogin = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const tokenResult = req.app.locals.azure as {
+      idToken?: string;
+      idTokenClaims?: any;
+      accessToken?: string;
+    };
+
+    if (!tokenResult?.idTokenClaims) {
+      errorResponse(res, {}, {}, "Missing ID token claims", HTTP_STATUS.UNAUTHORIZED);
+      return;
+    }
+
+    const claims = tokenResult.idTokenClaims;
+    const oid: string = claims.oid;               // stable AAD user id
+    const tid: string = claims.tid;               // tenant id
+    const email: string | undefined =
+      claims.email || claims.preferred_username || claims.upn || undefined;
+    const name: string | undefined = claims.name;
+
+    // Always try OID first (preferred), then email (may be undefined/mutable)
+    let user =
+      (await prisma.user.findFirst({
+        where: { azureOid: oid },
+        include: {
+          userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+        },
+      })) ||
+      (email
+        ? await prisma.user.findUnique({
+          where: { email },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        })
+        : null);
+
+    if (!user) {
+      // Create new SSO user + attach default role in a transaction
+      user = await prisma.$transaction(async (tx) => {
+        const defaultRole = await tx.role.findFirst({
+          where: { key: DEFAULT_ROLE_KEY, isActive: true },
+          select: { id: true, name: true, key: true },
+        });
+        if (!defaultRole) throw new Error(`Default role '${DEFAULT_ROLE_KEY}' not found or inactive`);
+
+        const created = await tx.user.create({
+          data: {
+            name: name || email || "Azure User",
+            email: email ?? null,
+            password: null,          // SSO only
+            azureOid: oid,
+            azureTid: tid,
+          },
+        });
+
+        await tx.userRole.create({
+          data: { userId: created.id, roleId: defaultRole.id },
+        });
+
+        return tx.user.findUnique({
+          where: { id: created.id },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        });
+      });
+    } else {
+      // Link legacy local account to Azure identity if not already linked
+      if (!user.azureOid) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { azureOid: oid, azureTid: tid },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        });
+      }
+
+      // Ensure the user still has at least one active role; if not, attach default
+      if (!user.userRoles?.length) {
+        const defaultRole = await prisma.role.findFirst({
+          where: { key: DEFAULT_ROLE_KEY, isActive: true },
+          select: { id: true },
+        });
+        if (!defaultRole) throw new Error(`Default role '${DEFAULT_ROLE_KEY}' not found or inactive`);
+
+        await prisma.userRole.create({ data: { userId: user.id, roleId: defaultRole.id } });
+
+        user = await prisma.user.findUnique({
+          where: { id: user.id },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        });
+      }
+    }
+
+    if (!user) {
+      errorResponse(res, {}, {}, "Failed to sign in user", HTTP_STATUS.INTERNAL_SERVER_ERROR);
+      return;
+    }
+
+    // Create JWT identical to signup: { id, email, roles: string[] }
+    const roleKeys = user.userRoles.map((ur) => ur.role.key);
+    const token = jwt.sign(
+      { id: user.id, email: user.email, roles: roleKeys, provider: "azure", oid, tid },
+      process.env.JWT_SECRET!,
+      { expiresIn: "7d" }
+    );
+
+    // Prepare response user shape identical to signup
+    const userData = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      roles: user.userRoles.map((ur) => ({
+        id: ur.role.id,
+        name: ur.role.name,
+        key: ur.role.key,
+      })),
+    };
+
+    // Clear temp cookies (use the names you actually set; clearing both is harmless)
+    res.clearCookie("msal_state");
+    res.clearCookie("msal_pkce");
+    res.clearCookie("msal_pkce_v");
+
+    successResponse(res, { token, user: userData }, {}, "Login Successfully!", HTTP_STATUS.OK);
+    return;
+  } catch (err) {
+    console.error("Azure login failed:", err);
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
+    return;
   }
 };

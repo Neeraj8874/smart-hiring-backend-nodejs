@@ -24,11 +24,13 @@ model User {
   createdStatuses    JobStatus[]         @relation("JobStatusCreatedBy")
   updatedStatuses    JobStatus[]         @relation("JobStatusUpdatedBy")
 
-  // Role-based relations (many-to-many only)
+  // relations
   userRoles        UserRole[]
-  histories        RoleHistory[]     @relation("TargetUserRoleHistory")
-  changedHistories RoleHistory[]     @relation("ChangedByRoleHistory")
-  auditLogs        AuditLog[]        @relation("ActorAuditLogs")
+  histories        RoleHistory[] @relation("TargetUserRoleHistory") // role changes FOR this user
+  changedHistories RoleHistory[] @relation("ChangedByRoleHistory") // role changes made BY this user
+  auditLogs        AuditLog[]    @relation("ActorAuditLogs")
+  azureOid         String?       @unique
+  azureTid         String?
 
   @@map("users")
 }
@@ -112,8 +114,8 @@ model UserRole {
   roleId    String
   isActive           Boolean             @default(true) @map("is_active")
   assignedAt DateTime @default(now()) @map("assigned_at")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
   @@unique([userId, roleId], name: "user_role_unique")
   @@index([roleId])
@@ -136,7 +138,7 @@ model RolePermission {
 }
 
 model RoleHistory {
-  id          String   @id @default(uuid())
+  id String @id @default(uuid())
 
   // The user whose roles changed
   user        User     @relation("TargetUserRoleHistory", fields: [userId], references: [id], onDelete: Cascade)
@@ -324,12 +326,12 @@ model JobDetail {
 }
 
 model Qualification {
-  id        String     @id @default(uuid())
-  name      String     @unique
+  id         String                   @id @default(uuid())
+  name       String                   @unique
   jobDetails JobDetailQualification[]
-  isActive  Boolean    @default(true) @map("is_active")
-  createdAt DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime   @updatedAt @map("updated_at")
+  isActive   Boolean                  @default(true) @map("is_active")
+  createdAt  DateTime                 @default(now()) @map("created_at")
+  updatedAt  DateTime                 @updatedAt @map("updated_at")
 
   @@map("qualifications")
 }
