@@ -11,6 +11,7 @@ import { AUTH_MESSAGES, ERROR_MESSAGES } from '../../../constants/messages';
 import { RoleName } from '@prisma/client';
 import { challengeFromVerifier, generateVerifier } from '../../../middleware/auth/pkce';
 const msalApp = getMsalApp();
+const DEFAULT_ROLE_KEY = process.env.DEFAULT_ROLE_KEY || "TALENT_ACQUISITION";
 
 // Login
 export const login = async (req: Request, res: Response): Promise<void> => {
@@ -19,19 +20,40 @@ export const login = async (req: Request, res: Response): Promise<void> => {
   try {
     // Validate Email ID
     if (!email || !isValidEmail(email)) {
-      errorResponse(res, AUTH_MESSAGES.INVALID_EMAIL_ID, HTTP_STATUS.BAD_REQUEST);
+      errorResponse(res, {}, {}, AUTH_MESSAGES.INVALID_EMAIL_ID, HTTP_STATUS.BAD_REQUEST);
       return;
     }
 
-    // Fetch User if already exist
+    // Fetch User with roles
     const user = await prisma.user.findUnique({
-      where: { email },
-      include: { loginAttempt: true, role: true },
-    })
+      where: { email, isActive: true },
+      include: {
+        loginAttempt: true,
+        userRoles: {
+          include: {
+            role: {
+              select: {
+                id: true,
+                name: true,
+                key: true,
+                isActive: true
+              }
+            }
+          }
+        }
+      },
+    });
 
-    // Check if user does exist or not
+    // Check if user exists
     if (!user) {
       errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
+      return;
+    }
+
+    // Check if user has any active roles
+    const activeRoles = user.userRoles.filter(ur => ur.role.isActive);
+    if (activeRoles.length === 0) {
+      errorResponse(res, {}, {}, 'No active roles assigned to user', HTTP_STATUS.FORBIDDEN);
       return;
     }
 
@@ -42,7 +64,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       const now = new Date();
       if (attempt.lockExpiresAt && attempt.lockExpiresAt > now) {
         const waitTime = Math.ceil((attempt.lockExpiresAt.getTime() - now.getTime()) / 60000);
-        errorResponse(res, `Account locked. Try again in ${waitTime} minute(s)`, 403);
+        errorResponse(res, {}, {}, `Account locked. Try again in ${waitTime} minute(s)`, HTTP_STATUS.FORBIDDEN);
         return;
       }
 
@@ -80,8 +102,8 @@ export const login = async (req: Request, res: Response): Promise<void> => {
           },
         });
 
-        errorResponse(res, {}, {}, 'Account locked due to too many failed login attempts. Try again later.', 403);
-        return
+        errorResponse(res, {}, {}, 'Account locked due to too many failed login attempts. Try again later.', HTTP_STATUS.FORBIDDEN);
+        return;
       }
 
       await prisma.userLoginAttempt.upsert({
@@ -97,10 +119,11 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         },
       });
 
-      errorResponse(res, {}, {}, 'Invalid Password!', 401);
+      errorResponse(res, {}, {}, 'Invalid Password!', HTTP_STATUS.UNAUTHORIZED);
       return;
     }
 
+    // Reset login attempts on successful login
     await prisma.userLoginAttempt.upsert({
       where: { userId: user.id },
       update: {
@@ -115,15 +138,33 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       },
     });
 
+    // Create JWT with user roles
+    const roleKeys = activeRoles.map(ur => ur.role.key);
     const token = jwt.sign(
-      { id: user.id, role: user.role.name },
+      {
+        id: user.id,
+        email: user.email,
+        roles: roleKeys
+      },
       process.env.JWT_SECRET!,
       { expiresIn: '7d' }
     );
 
-    successResponse(res, { token }, {}, 'Login Successfully!', 200)
-    // res.status(200).json({ token });
+    // Prepare user data for response
+    const userData = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      roles: activeRoles.map(ur => ({
+        id: ur.role.id,
+        name: ur.role.name,
+        key: ur.role.key
+      }))
+    };
+
+    successResponse(res, { token, user: userData }, {}, 'Login Successfully!', HTTP_STATUS.OK);
   } catch (err) {
+    console.error('Login error:', err);
     errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 };
@@ -131,7 +172,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 // Signup
 export const signup = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, email, password, role = RoleName.TALENT_ACQUISITION } = req.body;
+    const { name, email, password, roleKey = 'TALENT_ACQUISITION' } = req.body;
 
     // Validate Email ID
     if (!email || !isValidEmail(email)) {
@@ -153,83 +194,171 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
     }
 
     // Check if role exists
-    const roleRecord = await prisma.role.findUnique({
-      where: { name: role },
+    const roleRecord = await prisma.role.findFirst({
+      where: {
+        key: roleKey,
+        isActive: true
+      },
     });
 
     if (!roleRecord) {
-      errorResponse(res, {}, {}, `Role '${role}' does not exist`, HTTP_STATUS.BAD_REQUEST);
-      return
+      errorResponse(res, {}, {}, `Role '${roleKey}' does not exist or is inactive`, HTTP_STATUS.BAD_REQUEST);
+      return;
     }
 
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create user
-    const user = await prisma.user.create({
-      data: {
-        name,
-        email,
-        password: hashedPassword,
-        roleId: roleRecord.id,
-      },
-      include: {
-        role: true,
-      },
+    // Create user with role assignment in transaction
+    const result = await prisma.$transaction(async (tx) => {
+      // Create user
+      const newUser = await tx.user.create({
+        data: {
+          name,
+          email,
+          password: hashedPassword,
+        },
+      });
+
+      // Assign role to user
+      await tx.userRole.create({
+        data: {
+          userId: newUser.id,
+          roleId: roleRecord.id,
+        },
+      });
+
+      // Return user with roles
+      return await tx.user.findUnique({
+        where: { id: newUser.id },
+        include: {
+          userRoles: {
+            include: {
+              role: {
+                select: {
+                  id: true,
+                  name: true,
+                  key: true
+                }
+              }
+            }
+          }
+        },
+      });
     });
 
+    if (!result) {
+      errorResponse(res, {}, {}, 'Failed to create user', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+      return;
+    }
+
+    // Create JWT token
+    const roleKeys = result.userRoles.map(ur => ur.role.key);
     const token = jwt.sign(
-      { id: user.id, role: user.role },
+      {
+        id: result.id,
+        email: result.email,
+        roles: roleKeys
+      },
       process.env.JWT_SECRET!,
       { expiresIn: '7d' }
     );
 
-    successResponse(res, { token }, {}, 'User Created Successfully!', HTTP_STATUS.OK);
+    // Prepare user data for response
+    const userData = {
+      id: result.id,
+      name: result.name,
+      email: result.email,
+      roles: result.userRoles.map(ur => ({
+        id: ur.role.id,
+        name: ur.role.name,
+        key: ur.role.key
+      }))
+    };
+
+    successResponse(res, { token, user: userData }, {}, 'User Created Successfully!', HTTP_STATUS.CREATED);
   } catch (err) {
-    console.error('Create user error:', err);
+    console.error('Signup error:', err);
     errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 };
 
 // Get User Details
 export const getUserDetails = async (req: Request, res: Response): Promise<void> => {
-  const id = req?.user?.id
+  const id = req?.user?.id;
 
   try {
+    if (!id) {
+      errorResponse(res, {}, {}, 'User ID not found', HTTP_STATUS.UNAUTHORIZED);
+      return;
+    }
+
     const user = await prisma.user.findUnique({
-      where: { id },
+      where: { id, isActive: true },
       select: {
         id: true,
         name: true,
         email: true,
-        role: {
-          select: {
-            name: true, // This comes from the Role table (e.g., TA, SUPERADMIN, etc.)
-          },
-        },
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+        userRoles: {
+          include: {
+            role: {
+              select: {
+                id: true,
+                name: true,
+                key: true,
+                isActive: true
+              }
+            }
+          }
+        }
       },
     });
-    successResponse(res, user, {}, 'User Details Fetched Successfully!', HTTP_STATUS.OK)
+
+    if (!user) {
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
+      return;
+    }
+
+    // Filter active roles
+    const activeRoles = user.userRoles.filter(ur => ur.role.isActive);
+
+    const userData = {
+      ...user,
+      roles: activeRoles.map(ur => ({
+        id: ur.role.id,
+        name: ur.role.name,
+        key: ur.role.key
+      })),
+      userRoles: undefined // Remove userRoles from response
+    };
+
+    successResponse(res, userData, {}, 'User Details Fetched Successfully!', HTTP_STATUS.OK);
   } catch (err) {
-    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+    console.error('Get user details error:', err);
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
-}
+};
 
 // Forgot Password
-export const forgotPassword = async (req: Request, res: Response) => {
+export const forgotPassword = async (req: Request, res: Response): Promise<void> => {
   const { email } = req.body;
 
   try {
     if (!email) {
-      errorResponse(res, {}, {}, 'Email is Required!', 400)
-      return
+      errorResponse(res, {}, {}, 'Email is Required!', HTTP_STATUS.BAD_REQUEST);
+      return;
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({
+      where: { email, isActive: true }
+    });
 
     // Show generic message regardless
     if (!user) {
-      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND)
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
       return;
     }
 
@@ -251,33 +380,32 @@ export const forgotPassword = async (req: Request, res: Response) => {
     const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${token}`;
 
     // await sendResetEmail(user.email, resetLink);
-    console.log("email Reset link", resetLink)
+    console.log("Password Reset link:", resetLink);
 
-    successResponse(res, {}, {}, 'If the email is registered, a password reset link has been sent.', HTTP_STATUS.OK)
-    return
+    successResponse(res, {}, {}, 'If the email is registered, a password reset link has been sent.', HTTP_STATUS.OK);
   } catch (err) {
-    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+    console.error('Forgot password error:', err);
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 };
 
-
 // Reset Password
-export const resetPassword = async (req: Request, res: Response) => {
+export const resetPassword = async (req: Request, res: Response): Promise<void> => {
   const { token, newPassword } = req.body;
 
   try {
     // Request payload validation
     if (!token || !newPassword) {
-      errorResponse(res, {}, {}, 'Invalid input', 400)
-      return
+      errorResponse(res, {}, {}, 'Token and new password are required', HTTP_STATUS.BAD_REQUEST);
+      return;
     }
 
     // Token Record
     const tokenRecord = await prisma.passwordResetToken.findUnique({ where: { token } });
 
-    // Check if token record exist or not
+    // Check if token record exists and is not expired
     if (!tokenRecord || tokenRecord.expiresAt < new Date()) {
-      errorResponse(res, {}, {}, 'Reset link is invalid or has expired.', HTTP_STATUS.BAD_REQUEST)
+      errorResponse(res, {}, {}, 'Reset link is invalid or has expired.', HTTP_STATUS.BAD_REQUEST);
       return;
     }
 
@@ -290,17 +418,31 @@ export const resetPassword = async (req: Request, res: Response) => {
     // Hash password using bcrypt
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    await prisma.user.update({
-      where: { id: tokenRecord.userId },
-      data: { password: hashedPassword },
+    // Update password and delete token in transaction
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: tokenRecord.userId },
+        data: { password: hashedPassword },
+      });
+
+      await tx.passwordResetToken.delete({ where: { token } });
+
+      // Reset any login attempts
+      await tx.userLoginAttempt.updateMany({
+        where: { userId: tokenRecord.userId },
+        data: {
+          failedAttempts: 0,
+          isLocked: false,
+          lockExpiresAt: null,
+          lastFailedAt: null,
+        },
+      });
     });
 
-    await prisma.passwordResetToken.delete({ where: { token } });
-
-    successResponse(res, {}, {}, 'Password reset successfully', HTTP_STATUS.OK)
-    return;
+    successResponse(res, {}, {}, 'Password reset successfully', HTTP_STATUS.OK);
   } catch (err) {
-    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+    console.error('Reset password error:', err);
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 };
 
