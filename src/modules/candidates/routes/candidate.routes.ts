@@ -6,6 +6,7 @@ import { errorResponse } from '../../../utils/response';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import multer from 'multer';
 import { uploadResumes } from '../controllers/candidateResume.controller';
+import { getTestStatus, sendTestToSelectedCandidates } from '../controllers/candidateTest.controller';
 
 const router = Router();
 
@@ -29,5 +30,9 @@ router.post('/resumes/upload/:id', (req, res, next) => {
     });
   }, uploadResumes);
 // router.patch('/:id/archive', verifyToken, archiveCandidate);
+
+// Test Links APIs
+router.post("/send-email/testLinks", verifyToken, sendTestToSelectedCandidates);
+router.get("/status/:jobId", verifyToken, getTestStatus);
 
 export default router;
