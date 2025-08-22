@@ -532,62 +532,125 @@ export const completeAzureLogin = async (req: Request, res: Response): Promise<v
     }
 
     const claims = tokenResult.idTokenClaims;
-
-    const oid: string = claims.oid;           // stable user id
-    const tid: string = claims.tid;           // tenant id
+    const oid: string = claims.oid;               // stable AAD user id
+    const tid: string = claims.tid;               // tenant id
     const email: string | undefined =
-      claims.email || claims.preferred_username || claims.upn;
-
+      claims.email || claims.preferred_username || claims.upn || undefined;
     const name: string | undefined = claims.name;
 
-    // Look up by azureOid first; fall back to email if present
-    let user = await prisma.user.findFirst({
-      where: { OR: [{ azureOid: oid }, email ? { email } : { id: "" }] },
-      include: { role: true },
-    });
+    // Always try OID first (preferred), then email (may be undefined/mutable)
+    let user =
+      (await prisma.user.findFirst({
+        where: { azureOid: oid },
+        include: {
+          userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+        },
+      })) ||
+      (email
+        ? await prisma.user.findUnique({
+          where: { email },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        })
+        : null);
 
     if (!user) {
-      // pick a default role or derive from domain/claims
-      const defaultRole = await prisma.role.findUnique({ where: { name: "TALENT_ACQUISITION" } });
-      if (!defaultRole) throw new Error("Default role missing");
+      // Create new SSO user + attach default role in a transaction
+      user = await prisma.$transaction(async (tx) => {
+        const defaultRole = await tx.role.findFirst({
+          where: { key: DEFAULT_ROLE_KEY, isActive: true },
+          select: { id: true, name: true, key: true },
+        });
+        if (!defaultRole) throw new Error(`Default role '${DEFAULT_ROLE_KEY}' not found or inactive`);
 
-      user = await prisma.user.create({
-        data: {
-          name: name || email || "Azure User",
-          email: email ?? null,
-          azureOid: oid,
-          azureTid: tid,
-          roleId: defaultRole.id,
-          // password remains null for SSO users
-        },
-        include: { role: true },
+        const created = await tx.user.create({
+          data: {
+            name: name || email || "Azure User",
+            email: email ?? null,
+            password: null,          // SSO only
+            azureOid: oid,
+            azureTid: tid,
+          },
+        });
+
+        await tx.userRole.create({
+          data: { userId: created.id, roleId: defaultRole.id },
+        });
+
+        return tx.user.findUnique({
+          where: { id: created.id },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        });
       });
-    } else if (!user.azureOid) {
-      // link legacy local account to Azure identity
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: { azureOid: oid, azureTid: tid },
-        include: { role: true },
-      });
+    } else {
+      // Link legacy local account to Azure identity if not already linked
+      if (!user.azureOid) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { azureOid: oid, azureTid: tid },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        });
+      }
+
+      // Ensure the user still has at least one active role; if not, attach default
+      if (!user.userRoles?.length) {
+        const defaultRole = await prisma.role.findFirst({
+          where: { key: DEFAULT_ROLE_KEY, isActive: true },
+          select: { id: true },
+        });
+        if (!defaultRole) throw new Error(`Default role '${DEFAULT_ROLE_KEY}' not found or inactive`);
+
+        await prisma.userRole.create({ data: { userId: user.id, roleId: defaultRole.id } });
+
+        user = await prisma.user.findUnique({
+          where: { id: user.id },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        });
+      }
     }
 
-    // Issue your app JWT (exactly like your password login)
+    if (!user) {
+      errorResponse(res, {}, {}, "Failed to sign in user", HTTP_STATUS.INTERNAL_SERVER_ERROR);
+      return;
+    }
+
+    // Create JWT identical to signup: { id, email, roles: string[] }
+    const roleKeys = user.userRoles.map((ur) => ur.role.key);
     const token = jwt.sign(
-      { id: user.id, role: user.role.name, provider: "azure", oid, tid },
+      { id: user.id, email: user.email, roles: roleKeys, provider: "azure", oid, tid },
       process.env.JWT_SECRET!,
       { expiresIn: "7d" }
     );
 
-    // Optional: clear temp cookies
+    // Prepare response user shape identical to signup
+    const userData = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      roles: user.userRoles.map((ur) => ({
+        id: ur.role.id,
+        name: ur.role.name,
+        key: ur.role.key,
+      })),
+    };
+
+    // Clear temp cookies (use the names you actually set; clearing both is harmless)
     res.clearCookie("msal_state");
     res.clearCookie("msal_pkce");
+    res.clearCookie("msal_pkce_v");
 
-    // Return as JSON, or redirect to your FE with token in a fragment
-    successResponse(res, { token }, {}, "Login Successfully!", 200);
+    successResponse(res, { token, user: userData }, {}, "Login Successfully!", HTTP_STATUS.OK);
     return;
   } catch (err) {
-    console.error(err);
-    errorResponse(res, {}, err, "Azure login failed", 500);
+    console.error("Azure login failed:", err);
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
     return;
   }
 };
