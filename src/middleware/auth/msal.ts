@@ -1,41 +1,26 @@
 import { ConfidentialClientApplication, Configuration } from "@azure/msal-node";
-import dotenv from 'dotenv';
-dotenv.config()
-
+// Ensure dotenv is loaded in your entry file FIRST: `import 'dotenv/config'`
 
 let _msalApp: ConfidentialClientApplication | null = null;
 
 function buildConfig(): Configuration {
+  const tenantId = process.env.AZURE_TENANT_ID?.trim();
   const clientId = process.env.AZURE_CLIENT_ID?.trim();
-  console.log('c', clientId);
-  
-  const authority = (process.env.AZURE_AUTHORITY || "").trim() || "https://login.microsoftonline.com/common";
   const clientSecret = process.env.AZURE_CLIENT_SECRET?.trim();
 
+  if (!tenantId) throw new Error("AZURE_TENANT_ID is missing");
   if (!clientId) throw new Error("AZURE_CLIENT_ID is missing");
-  if (!authority) throw new Error("AZURE_AUTHORITY is missing");
+  if (!clientSecret) throw new Error("AZURE_CLIENT_SECRET is missing");
 
-  // Ensure exactly one credential
-  const hasSecret = !!clientSecret;
-  const hasCert = !!process.env.AZURE_CLIENT_CERTIFICATE_PATH || !!process.env.AZURE_CLIENT_CERTIFICATE_THUMBPRINT;
-  const hasAssertion = !!process.env.AZURE_CLIENT_ASSERTION;
+  const authority = `https://login.microsoftonline.com/${tenantId}`;
 
-  const credCount = [hasSecret, hasCert, hasAssertion].filter(Boolean).length;
-  if (credCount === 0) {
-    throw new Error("No client credential provided. Set AZURE_CLIENT_SECRET or a certificate/assertion.");
-  }
-  if (credCount > 1) {
-    throw new Error("Multiple client credentials detected. Provide exactly one.");
-  }
-
-  const auth: Configuration["auth"] = { clientId, authority };
-
-  if (hasSecret) {
-    if (!clientSecret) throw new Error("AZURE_CLIENT_SECRET is empty");
-    auth.clientSecret = clientSecret;
-  }
-
-  return { auth };
+  return {
+    auth: {
+      clientId,
+      authority,
+      clientSecret, // using secret only
+    },
+  };
 }
 
 export function getMsalApp(): ConfidentialClientApplication {

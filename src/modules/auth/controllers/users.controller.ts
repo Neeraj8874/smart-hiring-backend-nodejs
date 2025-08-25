@@ -8,7 +8,7 @@ import { errorResponse, successResponse } from '../../../utils/response';
 import { isValidEmail, isValidPassword } from '../../../utils/validators';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { AUTH_MESSAGES, ERROR_MESSAGES } from '../../../constants/messages';
-import { RoleName } from '@prisma/client';
+// import { RoleName } from '@prisma/client';
 import { challengeFromVerifier, generateVerifier } from '../../../middleware/auth/pkce';
 const msalApp = getMsalApp();
 const DEFAULT_ROLE_KEY = process.env.DEFAULT_ROLE_KEY || "TALENT_ACQUISITION";
@@ -450,73 +450,185 @@ export const azureRedirect = async (req: Request, res: Response): Promise<void> 
   try {
     const state = crypto.randomBytes(16).toString("hex");
     const isProd = process.env.NODE_ENV === "production";
-    // PKCE
+
     const verifier = generateVerifier(64);
     const challenge = challengeFromVerifier(verifier);
 
-    // Save for callback (cookies shown for simplicity)
-    res.cookie("msal_state", state, { httpOnly: true, sameSite: "lax", secure: isProd, maxAge: 10 * 60 * 1000 });
-    res.cookie("msal_pkce_v", verifier, { httpOnly: true, sameSite: "lax", secure: isProd, maxAge: 10 * 60 * 1000 });
+    const cookieOpts = {
+      httpOnly: true,
+      sameSite: "lax" as const,
+      secure: isProd, // false on localhost
+      maxAge: 10 * 60 * 1000,
+    };
+
+    res.cookie("msal_state", state, cookieOpts);
+    res.cookie("msal_pkce_v", verifier, cookieOpts);
 
     const msalApp = getMsalApp();
+    const redirectUri = process.env.AZURE_REDIRECT_URI!;
+    if (!redirectUri) throw new Error("AZURE_REDIRECT_URI is missing");
 
-    const authCodeUrl = await msalApp.getAuthCodeUrl({
+    const url = await msalApp.getAuthCodeUrl({
       scopes: OIDC_SCOPES,
-      redirectUri: process.env.AZURE_REDIRECT_URI!,
+      redirectUri,
       state,
-      codeChallenge: challenge,              // ✅ the HASH, not the verifier
+      codeChallenge: challenge,      // HASH(verifier)
       codeChallengeMethod: "S256",
       prompt: "select_account",
     });
 
-    return res.redirect(authCodeUrl);
-
+    res.redirect(url);
   } catch (err) {
-    console.log(err);
-
-    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+    console.error("azureRedirect error:", err);
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
-}
+};
+
 export const azureCallback = async (req: Request, res: Response): Promise<void> => {
   try {
     const { code, state } = req.query as { code?: string; state?: string };
-
     const expectedState = req.cookies["msal_state"];
-    const verifier = req.cookies["msal_pkce_v"];  // <- original verifier
+    const verifier = req.cookies["msal_pkce_v"];
 
     if (!code || !state || state !== expectedState) {
-      res.status(400).send("Invalid state or code");
+      errorResponse(res, {}, {}, "Invalid state or code", HTTP_STATUS.BAD_REQUEST);
       return;
     }
     if (!verifier) {
-      res.status(400).send("Missing PKCE verifier");
+      errorResponse(res, {}, {}, "Missing PKCE verifier", HTTP_STATUS.BAD_REQUEST);
       return;
     }
 
-    try {
-      const msalApp = getMsalApp();
-      const tokenResult = await msalApp.acquireTokenByCode({
-        code,
-        scopes: OIDC_SCOPES,
-        redirectUri: process.env.AZURE_REDIRECT_URI!,
-        codeVerifier: verifier,   // ✅ send the original verifier here
+    const msalApp = getMsalApp();
+    const redirectUri = process.env.AZURE_REDIRECT_URI!;
+    if (!redirectUri) throw new Error("AZURE_REDIRECT_URI is missing");
+
+    const tokenResult = await msalApp.acquireTokenByCode({
+      code,
+      scopes: OIDC_SCOPES,
+      redirectUri,
+      codeVerifier: verifier,        // original verifier
+    });
+
+    const claims = tokenResult.idTokenClaims as any;
+    if (!claims) {
+      errorResponse(res, {}, {}, "Missing ID token claims", HTTP_STATUS.UNAUTHORIZED);
+      return;
+    }
+    console.log(claims);
+    
+
+    const oid: string = claims.oid; // stable AAD user id
+    const tid: string = claims.tid; // tenant id
+    const email: string | undefined =
+      claims.email || claims.preferred_username || claims.upn || undefined;
+    const name: string | undefined = claims.name;
+
+    // Find by Azure OID first; fallback to email
+    let user =
+      (await prisma.user.findFirst({
+        where: { azureOid: oid },
+        include: {
+          userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+        },
+      })) ||
+      (email
+        ? await prisma.user.findUnique({
+          where: { email },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        })
+        : null);
+
+    if (!user) {
+      // Create SSO user + default role
+      user = await prisma.$transaction(async (tx) => {
+        const defaultRole = await tx.role.findFirst({
+          where: { key: DEFAULT_ROLE_KEY, isActive: true },
+          select: { id: true, name: true, key: true },
+        });
+        if (!defaultRole) throw new Error(`Default role '${DEFAULT_ROLE_KEY}' not found or inactive`);
+
+        const created = await tx.user.create({
+          data: {
+            name: name || email || "Azure User",
+            email: email ?? null,
+            password: null, // SSO-only
+            azureOid: oid,
+            azureTid: tid,
+          },
+        });
+
+        await tx.userRole.create({ data: { userId: created.id, roleId: defaultRole.id } });
+
+        return tx.user.findUnique({
+          where: { id: created.id },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        });
       });
+    } else {
+      // Link legacy local account if needed
+      if (!user.azureOid) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { azureOid: oid, azureTid: tid },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        });
+      }
+      // Ensure at least one role
+      if (!user.userRoles?.length) {
+        const defaultRole = await prisma.role.findFirst({
+          where: { key: DEFAULT_ROLE_KEY, isActive: true },
+          select: { id: true },
+        });
+        if (!defaultRole) throw new Error(`Default role '${DEFAULT_ROLE_KEY}' not found or inactive`);
 
-      // ... your existing find-or-create user + issue your JWT ...
-      res.clearCookie("msal_state");
-      res.clearCookie("msal_pkce_v");
-      return res.redirect(`/api/auth/azure/complete`);
-    } catch (e) {
-      console.error(e);
-      res.status(401).send("Sign-in failed");
-      return;
+        await prisma.userRole.create({ data: { userId: user.id, roleId: defaultRole.id } });
+
+        user = await prisma.user.findUnique({
+          where: { id: user.id },
+          include: {
+            userRoles: { include: { role: { select: { id: true, name: true, key: true } } } },
+          },
+        });
+      }
     }
-  } catch (err) {
-    console.log(err);
 
-    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR)
+    const roleKeys = user!.userRoles.map((ur) => ur.role.key);
+    const token = jwt.sign(
+      { id: user!.id, email: user!.email, roles: roleKeys, provider: "azure", oid, tid },
+      process.env.JWT_SECRET!,
+      { expiresIn: "7d" }
+    );
+    console.log(token);
+    
+    const userData = {
+      id: user!.id,
+      name: user!.name,
+      email: user!.email,
+      roles: user!.userRoles.map((ur) => ({
+        id: ur.role.id,
+        name: ur.role.name,
+        key: ur.role.key,
+      })),
+    };
+
+    // clear temp cookies
+    res.clearCookie("msal_state");
+    res.clearCookie("msal_pkce_v");
+
+    successResponse(res, { token, user: userData }, {}, "Login Successfully!", HTTP_STATUS.OK);
+    return;
+  } catch (err) {
+    console.error("azureCallback error:", err);
+    errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
-}
+};
 
 export const completeAzureLogin = async (req: Request, res: Response): Promise<void> => {
   try {
