@@ -5,7 +5,7 @@ import { candidateRoutes } from './modules/candidates';
 import path from 'path';
 import cors from 'cors';
 import cookieParser from "cookie-parser";
-import { permisissionRoutes, roleRoutes, adminUserRoutes } from './modules/admin';
+import { permisissionRoutes, roleRoutes, adminUserRoutes, resourceRoutes } from './modules/admin';
 import { authUserRoutes } from './modules/auth';
 
 dotenv.config();
@@ -24,6 +24,7 @@ app.use('/api/candidates', candidateRoutes);
 app.use('/api/admin/roles', roleRoutes);
 app.use('/api/admin/users', adminUserRoutes);
 app.use('/api/admin/permissions', permisissionRoutes);
+app.use('/api/admin/resources', resourceRoutes);
 
 app.use("/health-check", (req, res): any => {
   return res.json("Healthy")

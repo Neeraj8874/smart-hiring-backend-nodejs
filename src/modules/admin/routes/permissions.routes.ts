@@ -16,12 +16,5 @@ router.delete('/:permissionId', verifyToken, requireRoles([RoleName.SUPERADMIN])
 router.post('/roles/assign-permissions', verifyToken, requireRoles([RoleName.SUPERADMIN, RoleName.ADMIN_IT]), assignPermissionsToRole);
 router.post('/roles/:roleId/permissions', verifyToken, requireRoles([RoleName.SUPERADMIN, RoleName.ADMIN_IT]), getRolePermissions);
 
-// Resources
-router.post('/resources', verifyToken, requireRoles([RoleName.SUPERADMIN]), createResources);
-router.get('/resources', verifyToken, requireRoles([RoleName.SUPERADMIN]), getResources);
-router.put('/resources', verifyToken, requireRoles([RoleName.SUPERADMIN]), udpateResources);
-router.delete('/resources', verifyToken, requireRoles([RoleName.SUPERADMIN]), deleteResources);
-
-
 
 export default router;
