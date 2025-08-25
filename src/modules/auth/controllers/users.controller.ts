@@ -513,7 +513,6 @@ export const azureCallback = async (req: Request, res: Response): Promise<void> 
     const claims = tokenResult.idTokenClaims as any;
     if (!claims) {
       errorResponse(res, {}, {}, "Missing ID token claims", HTTP_STATUS.UNAUTHORIZED);
-      return;
     }
     console.log(claims);
     
@@ -554,7 +553,6 @@ export const azureCallback = async (req: Request, res: Response): Promise<void> 
           data: {
             name: name || email || "Azure User",
             email: email ?? null,
-            password: null, // SSO-only
             azureOid: oid,
             azureTid: tid,
           },
@@ -623,7 +621,6 @@ export const azureCallback = async (req: Request, res: Response): Promise<void> 
     res.clearCookie("msal_pkce_v");
 
     successResponse(res, { token, user: userData }, {}, "Login Successfully!", HTTP_STATUS.OK);
-    return;
   } catch (err) {
     console.error("azureCallback error:", err);
     errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
