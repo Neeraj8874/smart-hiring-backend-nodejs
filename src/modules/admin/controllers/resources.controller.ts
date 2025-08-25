@@ -9,18 +9,9 @@ import { upperCaseUnderScore } from '../../../utils/misc';
 // Fetch All Roles
 export const getResources = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { id } = req.params;
     
-        const resource = await prisma.resource.findUnique({
-          where: { id },
-          include: {
-            permissions: {
-              select: {
-                id: true,
-                name: true,
-              }
-            }
-          }
+        const resource = await prisma.resource.findMany({
+          where: { isActive: true }
         });
     
         if (!resource) {
