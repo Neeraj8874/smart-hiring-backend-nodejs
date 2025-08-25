@@ -553,6 +553,7 @@ export const azureCallback = async (req: Request, res: Response): Promise<void> 
           data: {
             name: name || email || "Azure User",
             email: email ?? null,
+            password: 'Vrize#1232025*', // SSO-only
             azureOid: oid,
             azureTid: tid,
           },
