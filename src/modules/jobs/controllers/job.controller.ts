@@ -907,7 +907,16 @@ interface GetJobsRequest {
           take: pageSize,
           where: whereClause,
           orderBy,
-          include: includeClause,
+          include: {
+          ...includeClause,
+          candidateJobs: {
+          include: {
+          _count: {
+            select: { resumes: true },
+          },
+        },
+      },
+    },
         }),
         prisma.job.count({ where: whereClause }),
         prisma.jobRole.findMany({
@@ -934,9 +943,15 @@ interface GetJobsRequest {
           select: { id: true, name: true },
         }),
       ]);
-  
+      const jobsWithResumeCount = jobs.map(({ candidateJobs, ...jobs }) => ({
+        ...jobs,
+        resumeCount: candidateJobs.reduce(
+          (sum, cj) => sum + (cj._count?.resumes || 0),
+          0
+        ),
+      }));
       // 📊 Enhanced job mapping with computed fields and null safety
-      const enhancedJobs = jobs
+      const enhancedJobs = jobsWithResumeCount
     //   const enhancedJobs = jobs.map(job => {
     //     // Calculate candidate statistics with null safety and explicit typing
     //     const candidateStats = job.candidateJobs?.reduce((acc, candidateJob) => {
