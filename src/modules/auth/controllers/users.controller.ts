@@ -515,7 +515,7 @@ export const azureCallback = async (req: Request, res: Response): Promise<void> 
       errorResponse(res, {}, {}, "Missing ID token claims", HTTP_STATUS.UNAUTHORIZED);
     }
     console.log(claims);
-    
+
 
     const oid: string = claims.oid; // stable AAD user id
     const tid: string = claims.tid; // tenant id
@@ -605,7 +605,7 @@ export const azureCallback = async (req: Request, res: Response): Promise<void> 
       { expiresIn: "7d" }
     );
     console.log(token);
-    
+
     const userData = {
       id: user!.id,
       name: user!.name,
@@ -621,7 +621,8 @@ export const azureCallback = async (req: Request, res: Response): Promise<void> 
     res.clearCookie("msal_state");
     res.clearCookie("msal_pkce_v");
 
-    successResponse(res, { token, user: userData }, {}, "Login Successfully!", HTTP_STATUS.OK);
+    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+    res.redirect(`${frontendUrl}/login#token=${token}`);
   } catch (err) {
     console.error("azureCallback error:", err);
     errorResponse(res, {}, err, ERROR_MESSAGES.SOMETHING_WENT_WRONG, HTTP_STATUS.INTERNAL_SERVER_ERROR);
