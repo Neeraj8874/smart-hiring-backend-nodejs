@@ -7,7 +7,7 @@ import { ERROR_MESSAGES } from '../../../constants/messages';
 // Create Permission
 export const createPermission = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, key, resourceId } = req.body;
+    const { name, key, resourceId, description } = req.body;
     const currentUserId = req.user?.id;
 
     // Validate input
@@ -47,7 +47,8 @@ export const createPermission = async (req: Request, res: Response): Promise<voi
         data: {
           name,
           key,
-          resourceId
+          resourceId,
+          description
         },
         include: {
           resource: {
@@ -148,6 +149,7 @@ export const listPermissions = async (req: Request, res: Response): Promise<void
       name: permission.name,
       key: permission.key,
       resource: permission.resource,
+      description: permission.description,
       assignedRoles: permission.rolePermissions.map(rp => rp.role),
       createdAt: permission.createdAt,
       updatedAt: permission.updatedAt
@@ -238,7 +240,7 @@ export const getPermission = async (req: Request, res: Response): Promise<void> 
 export const updatePermission = async (req: Request, res: Response): Promise<void> => {
   try {
     const { permissionId } = req.params;
-    const { name, key, resourceId } = req.body;
+    const { name, key, resourceId, description } = req.body;
     const currentUserId = req.user?.id;
 
     if (!permissionId) {
@@ -291,7 +293,8 @@ export const updatePermission = async (req: Request, res: Response): Promise<voi
         data: {
           ...(name && { name }),
           ...(key && { key }),
-          ...(resourceId && { resourceId })
+          ...(resourceId && { resourceId }),
+          ...(description && { description })
         },
         include: {
           resource: {
@@ -314,7 +317,8 @@ export const updatePermission = async (req: Request, res: Response): Promise<voi
             changes: {
               ...(name && name !== existingPermission.name && { name: { old: existingPermission.name, new: name } }),
               ...(key && key !== existingPermission.key && { key: { old: existingPermission.key, new: key } }),
-              ...(resourceId && resourceId !== existingPermission.resourceId && { resourceId: { old: existingPermission.resourceId, new: resourceId } })
+              ...(resourceId && resourceId !== existingPermission.resourceId && { resourceId: { old: existingPermission.resourceId, new: resourceId } }),
+              ...(description && description !== existingPermission.description && { description: { old: existingPermission.description, new: description } }),
             }
           }
         }

@@ -1,6 +1,6 @@
 import express from 'express';
 import { verifyToken, isSuperAdmin, requireRoles } from '../../../middleware/authMiddleware';
-import { createUser, getUsers, resetUserPassword } from '../controllers/users.controller';
+import { createUser, deleteUser, editUser, getUsers, resetUserPassword } from '../controllers/users.controller';
 import { assignRoleToUser } from '../services/rbacServices';
 import { assignRolesToUser, getUserRoles, removeRolesFromUser, updateUserRoles } from '../controllers/userRoles.controller';
 import { RoleName } from '../../../constants/enums';
@@ -11,6 +11,8 @@ router.get('/', verifyToken, getUsers);
 router.get('/:id', verifyToken, getUsers);
 router.post('/', verifyToken, isSuperAdmin, createUser);
 router.patch('/:id/reset-password', verifyToken, isSuperAdmin, resetUserPassword);
+router.put('/:id', verifyToken, isSuperAdmin, editUser)
+router.delete('/:id', verifyToken, isSuperAdmin, deleteUser)
 
 // User Roles
 router.post('/assign-roles', verifyToken, requireRoles([RoleName.SUPERADMIN, RoleName.ADMIN_IT]), assignRolesToUser);

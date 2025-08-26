@@ -10,7 +10,11 @@ import { upperCaseUnderScore } from '../../../utils/misc';
 export const getRoles = async (req: Request, res: Response): Promise<void> => {
   try {
     const roles = await prisma.role.findMany({
-      where : { isActive: true }
+      where : { isActive: true },
+      include: {
+        userRoles: true,
+        rolePerms: true
+      }
     })
     successResponse(res, { roles }, {}, 'Roles Fetched!', HTTP_STATUS.OK)
   } catch (err) {

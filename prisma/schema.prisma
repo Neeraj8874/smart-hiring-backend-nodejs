@@ -96,6 +96,7 @@ model Permission {
   id          String   @id @default(uuid())
   name        String        // "CREATE", "UPDATE", "LIST", "DELETE"
   key         String        @unique
+  description String?
   isActive           Boolean             @default(true) @map("is_active")
   resourceId  String           @map("resource_id")
   resource    Resource      @relation(fields: [resourceId], references: [id], onDelete: Cascade)
