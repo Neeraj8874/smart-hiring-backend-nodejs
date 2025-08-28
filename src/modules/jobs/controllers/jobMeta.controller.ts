@@ -81,7 +81,8 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           page = '1', 
           limit = '50', 
           search = '', 
-          isActive = 'true' 
+          isActive = 'true',
+          projectId = ''
         } = req.query;
 
         const pageNumber = parseInt(page as string, 10);
@@ -104,13 +105,29 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           };
         }
 
+        // Special handling for Stream model - filter by projectId
+        if (modelName === 'stream' && projectId && typeof projectId === 'string') {
+          where.projectId = projectId;
+        }
+
         // Get data with pagination
         const [items, total] = await Promise.all([
           (prisma as any)[modelName].findMany({
             where,
             skip,
             take: pageSize,
-            orderBy: { createdAt: 'desc' }
+            orderBy: { createdAt: 'desc' },
+            // Include project relation for streams
+            ...(modelName === 'stream' ? {
+              include: {
+                project: {
+                  select: {
+                    id: true,
+                    name: true
+                  }
+                }
+              }
+            } : {})
           }),
           (prisma as any)[modelName].count({ where })
         ]);
