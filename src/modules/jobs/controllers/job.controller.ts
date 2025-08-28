@@ -910,12 +910,11 @@ interface GetJobsRequest {
           include: {
           ...includeClause,
           candidateJobs: {
-          include: {
-          _count: {
-            select: { resumes: true },
+            include: {},
+            _count: {
+              select: { resumes: true },
+            },
           },
-        },
-      },
     },
         }),
         prisma.job.count({ where: whereClause }),
@@ -945,10 +944,7 @@ interface GetJobsRequest {
       ]);
       const jobsWithResumeCount = jobs.map(({ candidateJobs, ...jobs }) => ({
         ...jobs,
-        resumeCount: candidateJobs.reduce(
-          (sum, cj) => sum + (cj._count?.resumes || 0),
-          0
-        ),
+        resumeCount: candidateJobs.length,
       }));
       // 📊 Enhanced job mapping with computed fields and null safety
       const enhancedJobs = jobsWithResumeCount
