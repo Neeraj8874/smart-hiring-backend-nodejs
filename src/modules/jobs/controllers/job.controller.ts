@@ -4,6 +4,26 @@ import { successResponse, errorResponse } from '../../../utils/response';
 import { AUTH_MESSAGES, JOB_MESSAGES } from '../../../constants/messages';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { JobStatusValue } from '@prisma/client';
+
+// Utility function to generate next job ID
+const generateNextJobId = async (): Promise<string> => {
+  const result = await prisma.$queryRaw<[{ job_id: string }]>`
+    SELECT job_id FROM jobs 
+    ORDER BY job_id DESC 
+    LIMIT 1
+  `;
+
+  if (!result || !Array.isArray(result) || result.length < 1) {
+    return 'SH0001';
+  }
+
+  // Extract the number from the last job ID (e.g., "SH0001" -> 1)
+  const lastNumber = parseInt(result[0].job_id.replace('SH', ''), 10);
+  const nextNumber = lastNumber + 1;
+  
+  // Format with leading zeros (e.g., 2 -> "0002")
+  return `SH${nextNumber.toString().padStart(4, '0')}`;
+};
 // import { getPrismaFilterFromPrompt, getSummaryFromResults } from '../../../services/togetherService';
 // import { smartSearchJobs } from '../../../services/smartQueryService';
 
@@ -135,8 +155,12 @@ export const createJob = async (req: Request, res: Response) => {
       }
     }
 
-    // Step 1: Create the job with all provided data
+    // Step 1: Generate next job ID
+    const nextJobId = await generateNextJobId();
+
+    // Step 2: Create the job with all provided data
     const jobData: any = {
+      jobId: nextJobId,
       jobRoleId,
       jobTypeId,
       projectId,

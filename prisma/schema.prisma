@@ -252,6 +252,7 @@ model CandidateTestReport {
 
 model Job {
   id                 String         @id @default(uuid())
+  jobId              String         @unique @map("job_id") // Auto-generated SH0001, SH0002, etc.
   description        String?
   descriptionUrl     String?        @map("description_url")
   jobSummary         String?        @map("job_summary")
