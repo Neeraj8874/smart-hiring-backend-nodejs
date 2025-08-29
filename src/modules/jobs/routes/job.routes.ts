@@ -5,10 +5,10 @@ import { generateJobDescriptionPdf, getAllJobsPreview, getJobPreviewById } from 
 
 const router = express.Router();
 
-router.post('/create', verifyToken, createJob);
-router.get('/get', verifyToken, getAllJobs);
+router.post('/', verifyToken, createJob);
+router.get('/', verifyToken, getAllJobs);
 router.post('/fetch', verifyToken, fetchAllJobs);
-router.get('/get/:id', verifyToken, getJobById);
+router.get('/:id', verifyToken, getJobById);
 router.put('/update/:id', verifyToken, updateJob);
 // router.delete('/delete/:id', verifyToken,  deleteJob);
 // router.post('/:jobId/upload-jd', verifyToken, uploadJD.array('jd', 5), uploadJobDescriptions);

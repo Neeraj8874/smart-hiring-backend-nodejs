@@ -14,7 +14,8 @@ type CrudModelName =
   | 'skillLevel' 
   | 'skill' 
   | 'qualification' 
-  | 'role';
+  | 'role'
+  | 'stream';
 
 // Generic CRUD factory with proper typing
 const createMetaHandlers = (modelName: CrudModelName) => {
@@ -35,7 +36,7 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           return
         }
 
-        const entry = await (prisma[modelName] as any).create({ 
+        const entry = await (prisma as any)[modelName].create({ 
           data: {
             ...req.body,
             isActive: req.body.isActive !== undefined ? req.body.isActive : true
@@ -80,7 +81,8 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           page = '1', 
           limit = '50', 
           search = '', 
-          isActive = 'true' 
+          isActive = 'true',
+          projectId = ''
         } = req.query;
 
         const pageNumber = parseInt(page as string, 10);
@@ -103,15 +105,31 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           };
         }
 
+        // Special handling for Stream model - filter by projectId
+        if (modelName === 'stream' && projectId && typeof projectId === 'string') {
+          where.projectId = projectId;
+        }
+
         // Get data with pagination
         const [items, total] = await Promise.all([
-          (prisma[modelName] as any).findMany({
+          (prisma as any)[modelName].findMany({
             where,
             skip,
             take: pageSize,
-            orderBy: { createdAt: 'desc' }
+            orderBy: { createdAt: 'desc' },
+            // Include project relation for streams
+            ...(modelName === 'stream' ? {
+              include: {
+                project: {
+                  select: {
+                    id: true,
+                    name: true
+                  }
+                }
+              }
+            } : {})
           }),
-          (prisma[modelName] as any).count({ where })
+          (prisma as any)[modelName].count({ where })
         ]);
 
         const responseData = {
@@ -154,7 +172,7 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           return
         }
 
-        const item = await (prisma[modelName] as any).findUnique({
+        const item = await (prisma as any)[modelName].findUnique({
           where: { id } // UUID string, not number
         });
 
@@ -209,7 +227,7 @@ const createMetaHandlers = (modelName: CrudModelName) => {
         }
 
         // Check if item exists first
-        const existingItem = await (prisma[modelName] as any).findUnique({
+        const existingItem = await (prisma as any)[modelName].findUnique({
           where: { id }
         });
 
@@ -224,7 +242,7 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           return
         }
 
-        const updated = await (prisma[modelName] as any).update({
+        const updated = await (prisma as any)[modelName].update({
           where: { id }, // UUID string, not number
           data: {
             ...req.body,
@@ -280,7 +298,7 @@ const createMetaHandlers = (modelName: CrudModelName) => {
         }
 
         // Check if item exists first
-        const existingItem = await (prisma[modelName] as any).findUnique({
+        const existingItem = await (prisma as any)[modelName].findUnique({
           where: { id }
         });
 
@@ -295,7 +313,7 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           return
         }
 
-        const updated = await (prisma[modelName] as any).update({
+        const updated = await (prisma as any)[modelName].update({
           where: { id },
           data: { 
             isActive: false,
@@ -338,7 +356,7 @@ const createMetaHandlers = (modelName: CrudModelName) => {
         }
 
         // Check if item exists first
-        const existingItem = await (prisma[modelName] as any).findUnique({
+        const existingItem = await (prisma as any)[modelName].findUnique({
           where: { id }
         });
 
@@ -353,7 +371,7 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           return
         }
 
-        await (prisma[modelName] as any).delete({ 
+        await (prisma as any)[modelName].delete({ 
           where: { id } 
         });
 
@@ -404,7 +422,7 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           return
         }
 
-        const restored = await (prisma[modelName] as any).update({
+        const restored = await (prisma as any)[modelName].update({
           where: { id },
           data: { 
             isActive: true,
@@ -442,4 +460,5 @@ export const workingConditionController = createMetaHandlers('workingCondition')
 export const skillLevelController = createMetaHandlers('skillLevel');
 export const skillController = createMetaHandlers('skill');
 export const qualificationController = createMetaHandlers('qualification');
+export const streamController = createMetaHandlers('stream');
 // export const roleController = createMetaHandlers('role');

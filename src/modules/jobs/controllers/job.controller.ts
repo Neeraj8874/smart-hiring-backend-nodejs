@@ -4,6 +4,26 @@ import { successResponse, errorResponse } from '../../../utils/response';
 import { AUTH_MESSAGES, JOB_MESSAGES } from '../../../constants/messages';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { JobStatusValue } from '@prisma/client';
+
+// Utility function to generate next job ID
+const generateNextJobId = async (): Promise<string> => {
+  const result = await prisma.$queryRaw<[{ job_id: string }]>`
+    SELECT job_id FROM jobs 
+    ORDER BY job_id DESC 
+    LIMIT 1
+  `;
+
+  if (!result || !Array.isArray(result) || result.length < 1) {
+    return 'SH0001';
+  }
+
+  // Extract the number from the last job ID (e.g., "SH0001" -> 1)
+  const lastNumber = parseInt(result[0].job_id.replace('SH', ''), 10);
+  const nextNumber = lastNumber + 1;
+  
+  // Format with leading zeros (e.g., 2 -> "0002")
+  return `SH${nextNumber.toString().padStart(4, '0')}`;
+};
 // import { getPrismaFilterFromPrompt, getSummaryFromResults } from '../../../services/togetherService';
 // import { smartSearchJobs } from '../../../services/smartQueryService';
 
@@ -11,15 +31,28 @@ import { JobStatusValue } from '@prisma/client';
 // CREATE
 export const createJob = async (req: Request, res: Response) => {
   
-  const { jobRoleId, jobTypeId, projectId, countryId, isTestRequired } = req.body;
+  const { 
+    jobRoleId, 
+    jobTypeId, 
+    projectId, 
+    countryId, 
+    isTestRequired = true,
+    description,
+    descriptionUrl,
+    jobSummary,
+    employmentTypeId,
+    workingConditionId,
+    skills,
+    jobDetails
+  } = req.body;
 
-  if (!jobRoleId || !jobTypeId || !projectId || !countryId || typeof isTestRequired !== 'boolean') {
-    errorResponse(res, {}, {}, 'Missing Required Fields', HTTP_STATUS.BAD_REQUEST)
+  // Validate mandatory fields
+  if (!jobRoleId || !jobTypeId || !projectId || !countryId) {
+    errorResponse(res, {}, {}, 'Missing Required Fields: jobRoleId, jobTypeId, projectId, countryId are mandatory', HTTP_STATUS.BAD_REQUEST)
     return;
   }
 
   try {
-
     const userId = req.user?.id
 
     if (!userId) {
@@ -27,7 +60,7 @@ export const createJob = async (req: Request, res: Response) => {
       return;
     }
 
-    // Validate foreign keys exist
+    // Validate mandatory foreign keys exist
     const [jobRole, jobType, project, country] = await Promise.all([
       prisma.jobRole.findUnique({ where: { id: jobRoleId } }),
       prisma.jobType.findUnique({ where: { id: jobTypeId } }),
@@ -50,23 +83,105 @@ export const createJob = async (req: Request, res: Response) => {
     if (!country) {
       errorResponse(res, {}, {}, 'Invalid countryId', HTTP_STATUS.BAD_REQUEST);
       return;
-    } 
+    }
 
+    // Validate optional foreign keys if provided
+    if (employmentTypeId) {
+      const employmentType = await prisma.employmentType.findUnique({
+        where: { id: employmentTypeId }
+      });
+      if (!employmentType) {
+        errorResponse(res, {}, {}, 'Invalid employmentTypeId', HTTP_STATUS.BAD_REQUEST);
+        return;
+      }
+    }
 
-    // Step 1: Create the job
+    if (workingConditionId) {
+      const workingCondition = await prisma.workingCondition.findUnique({
+        where: { id: workingConditionId }
+      });
+      if (!workingCondition) {
+        errorResponse(res, {}, {}, 'Invalid workingConditionId', HTTP_STATUS.BAD_REQUEST);
+        return;
+      }
+    }
+
+    // Validate skills if provided
+    if (Array.isArray(skills)) {
+      for (const skill of skills) {
+        const { skillId, skillLevelId, type } = skill;
+    
+        if (!skillId || !skillLevelId || !type) {
+          errorResponse(res, {}, {}, 'Each skill must have skillId, skillLevelId, and type', HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+    
+        // Validate skillId exists
+        const skillExists = await prisma.skill.findUnique({ where: { id: skillId } });
+        if (!skillExists) {
+          errorResponse(res, {}, {}, `Skill with id ${skillId} does not exist`, HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+    
+        // Validate skillLevelId exists
+        const levelExists = await prisma.skillLevel.findUnique({ where: { id: skillLevelId } });
+        if (!levelExists) {
+          errorResponse(res, {}, {}, `SkillLevel with id ${skillLevelId} does not exist`, HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+    
+        // Validate type is valid SkillType enum
+        if (!['PRIMARY', 'SECONDARY'].includes(type)) {
+          errorResponse(res, {}, {}, `Invalid skill type: ${type}`, HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+      }
+    }
+
+    // Validate jobDetails if provided
+    if (jobDetails) {
+      const { minQualificationIds = [] } = jobDetails;
+      
+      if (Array.isArray(minQualificationIds)) {
+        for (const qualificationId of minQualificationIds) {
+          const qualification = await prisma.qualification.findUnique({
+            where: { id: qualificationId }
+          });
+          if (!qualification) {
+            errorResponse(res, {}, {}, `Qualification with id ${qualificationId} does not exist`, HTTP_STATUS.BAD_REQUEST);
+            return;
+          }
+        }
+      }
+    }
+
+    // Step 1: Generate next job ID
+    const nextJobId = await generateNextJobId();
+
+    // Step 2: Create the job with all provided data
+    const jobData: any = {
+      jobId: nextJobId,
+      jobRoleId,
+      jobTypeId,
+      projectId,
+      countryId,
+      isTestRequired: typeof isTestRequired === 'boolean' ? isTestRequired : true,
+      isActive: true,
+    };
+
+    // Add optional fields if provided
+    if (description !== undefined) jobData.description = description;
+    if (descriptionUrl !== undefined) jobData.descriptionUrl = descriptionUrl;
+    if (jobSummary !== undefined) jobData.jobSummary = jobSummary;
+    if (employmentTypeId !== undefined) jobData.employmentTypeId = employmentTypeId;
+    if (workingConditionId !== undefined) jobData.workingConditionId = workingConditionId;
+
     const job = await prisma.job.create({
-      data: {
-        jobRoleId,
-        jobTypeId,
-        projectId,
-        countryId,
-        isTestRequired,
-        isActive: true,
-      },
+      data: jobData,
     });
 
-     // Step 2: Create JobStatus entry with "Draft"
-     const jobStatus = await prisma.jobStatus.create({
+    // Step 2: Create JobStatus entry with "Draft"
+    const jobStatus = await prisma.jobStatus.create({
       data: {
         status: JobStatusValue.DRAFT,
         jobId: job.id,
@@ -76,21 +191,83 @@ export const createJob = async (req: Request, res: Response) => {
     });
 
     // Step 3: Update job with currentStatusId
-    const jobUpdates = await prisma.job.update({
+    const updatedJob = await prisma.job.update({
       where: { id: job.id },
       data: {
         currentStatusId: jobStatus.id,
       },
+    });
+
+    // Step 4: Create jobSkills if provided
+    if (Array.isArray(skills) && skills.length > 0) {
+      const skillsData = skills.map((skill: any) => ({
+        jobId: job.id,
+        skillId: skill.skillId,
+        skillLevelId: skill.skillLevelId,
+        type: skill.type,
+      }));
+      
+      await prisma.jobSkill.createMany({ data: skillsData });
+    }
+
+    // Step 5: Create jobDetails if provided
+    if (jobDetails) {
+      const { minSalary, maxSalary, workingConditionNote, minQualificationIds = [] } = jobDetails;
+      
+      const jobDetailData: any = {
+        jobId: job.id,
+        isActive: true,
+      };
+
+      if (minSalary !== undefined) jobDetailData.minSalary = minSalary;
+      if (maxSalary !== undefined) jobDetailData.maxSalary = maxSalary;
+      if (workingConditionNote !== undefined) jobDetailData.workingConditionNote = workingConditionNote;
+
+      const jobDetail = await prisma.jobDetail.create({
+        data: jobDetailData,
+      });
+
+      // Create qualifications mapping if provided
+      if (minQualificationIds.length > 0) {
+        const qualificationsData = minQualificationIds.map((qualificationId: string) => ({
+          jobDetailId: jobDetail.id,
+          qualificationId,
+        }));
+        
+        await prisma.jobDetailQualification.createMany({ data: qualificationsData });
+      }
+    }
+
+    // Step 6: Fetch complete job with all relations
+    const completeJob = await prisma.job.findUnique({
+      where: { id: job.id },
       include: {
         jobRole: true,
         country: true,
         jobType: true,
         project: true,
+        employmentType: true,
+        workingCondition: true,
         currentStatus: true,
+        jobSkills: {
+          include: { 
+            skill: true, 
+            skillLevel: true 
+          }
+        },
+        jobDetails: {
+          include: {
+            jobDetailQualifications: {
+              include: {
+                qualification: true
+              }
+            }
+          }
+        }
       },
     });
 
-    successResponse(res, jobUpdates, {}, JOB_MESSAGES.JOB_CREATED, HTTP_STATUS.OK);
+    successResponse(res, completeJob, {}, JOB_MESSAGES.JOB_CREATED, HTTP_STATUS.CREATED);
   } catch (error) {
     console.error(error)
     errorResponse(res, {}, error, 'Failed to create job', HTTP_STATUS.INTERNAL_SERVER_ERROR);
@@ -910,12 +1087,11 @@ interface GetJobsRequest {
           include: {
           ...includeClause,
           candidateJobs: {
-          include: {
-          _count: {
-            select: { resumes: true },
+            include: {},
+            _count: {
+              select: { resumes: true },
+            },
           },
-        },
-      },
     },
         }),
         prisma.job.count({ where: whereClause }),
@@ -945,10 +1121,7 @@ interface GetJobsRequest {
       ]);
       const jobsWithResumeCount = jobs.map(({ candidateJobs, ...jobs }) => ({
         ...jobs,
-        resumeCount: candidateJobs.reduce(
-          (sum, cj) => sum + (cj._count?.resumes || 0),
-          0
-        ),
+        resumeCount: candidateJobs.length,
       }));
       // 📊 Enhanced job mapping with computed fields and null safety
       const enhancedJobs = jobsWithResumeCount

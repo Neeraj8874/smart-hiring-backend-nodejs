@@ -144,14 +144,14 @@ async function main() {
 
 
   // Roles
-  const roles = ['TALENT_ACQUISITION', 'HIRING_MANAGER', 'ADMIN_IT', 'SUPERADMIN', 'LEADERSHIP'];
-  for (const role of roles) {
-    await prisma.role.upsert({
-      where: { name: role as any },
-      update: {},
-      create: { name: role as any },
-    });
-  }
+  // const roles = ['TALENT_ACQUISITION', 'HIRING_MANAGER', 'ADMIN_IT', 'SUPERADMIN', 'LEADERSHIP'];
+  // for (const role of roles) {
+  //   await prisma.role.upsert({
+  //     where: { name: role as any },
+  //     update: {},
+  //     create: { name: role as any },
+  //   });
+  // }
 
   console.log('✅ Seeded data updated');
 }

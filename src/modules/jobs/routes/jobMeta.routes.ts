@@ -9,6 +9,7 @@ import {
   skillLevelController,
   skillController,
   qualificationController,
+  streamController,
 } from '../controllers/jobMeta.controller';
 import { verifyToken } from '../../../middleware/authMiddleware';
 
@@ -41,5 +42,6 @@ defineRoutes('working-conditions', workingConditionController);
 defineRoutes('skill-levels', skillLevelController);
 defineRoutes('skills', skillController);
 defineRoutes('qualifications', qualificationController);
+defineRoutes('streams', streamController);
 
 export default router;

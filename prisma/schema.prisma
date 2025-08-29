@@ -252,6 +252,7 @@ model CandidateTestReport {
 
 model Job {
   id                 String         @id @default(uuid())
+  jobId              String         @unique @map("job_id") // Auto-generated SH0001, SH0002, etc.
   description        String?
   descriptionUrl     String?        @map("description_url")
   jobSummary         String?        @map("job_summary")
@@ -442,10 +443,26 @@ model Project {
   name      String   @unique
   isActive  Boolean  @default(true) @map("is_active")
   jobs      Job[]
+  streams   Stream[]
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("projects")
+}
+
+model Stream {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  projectId   String   @map("project_id")
+  isActive    Boolean  @default(true) @map("is_active")
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([projectId, name], name: "project_stream_unique")
+  @@index([projectId])
+  @@map("streams")
 }
 
 model EmploymentType {
