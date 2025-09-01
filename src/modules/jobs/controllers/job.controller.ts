@@ -1087,9 +1087,10 @@ interface GetJobsRequest {
           include: {
           ...includeClause,
           candidateJobs: {
-            include: {},
+            include: {
             _count: {
               select: { resumes: true },
+            },
             },
           },
     },
@@ -1597,6 +1598,454 @@ export const updateJob = async (req: Request, res: Response) => {
     console.error(error);
      errorResponse(res, {}, error, 'Failed to update job', HTTP_STATUS.INTERNAL_SERVER_ERROR);
      return
+  }
+};
+
+export const getAnalytics = async (req: Request, res: Response) => {
+  try {
+    const includesParam = (req.query.include as string) || '';
+    // Support aliases (case-insensitive), dedupe, and normalize to canonical sections
+    const includeAliasMap: Record<string, 'summary' | 'jobsDistribution' | 'roleDistribution' | 'typeDistribution' | 'jobTrend' | 'candidateDistribution'> = {
+      summary: 'summary',
+      jobsdistribution: 'jobsDistribution',
+      projectjobs: 'jobsDistribution',
+      roleDistribution: 'roleDistribution',
+      roledistribution: 'roleDistribution',
+      typeDistribution: 'typeDistribution',
+      typedistribution: 'typeDistribution',
+      jobtrend: 'jobTrend',
+      jobTrend: 'jobTrend',
+      candidatDistribution: 'candidateDistribution',
+      candidatedistribution: 'candidateDistribution',
+      byjobtype: 'candidateDistribution',
+      byjobrole: 'candidateDistribution',
+    } as any;
+
+    const includes = Array.from(
+      new Set(
+        includesParam
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean)
+          .map(key => includeAliasMap[(key || '').replace(/\s+/g, '').toLowerCase()] || key)
+      )
+    );
+
+    // Project filtering parameters
+    const projectId = req.query.projectId as string;
+    const projectName = req.query.projectName as string;
+
+    const responseData: any = {
+      summary: {},
+      jobsDistribution: {},
+      candidateDistribution: {},
+    };
+
+    // ---------------- SUMMARY ---------------- //
+    if (includes.length === 0 || includes.includes('summary')) {
+      const [totalJobs, activeJobs, draftJobs, closedJobs, totalCandidates, totalProjects, totalJobRoles, totalJobTypes, totalCountries, jobsWithoutCandidates] =
+        await Promise.all([
+          prisma.job.count(),
+          prisma.job.count({ where: { currentStatus: { status: 'OPEN' } } }),
+          prisma.job.count({ where: { currentStatus: { status: 'DRAFT' } } }),
+          prisma.job.count({ where: { currentStatus: { status: 'CLOSED' } } }),
+          prisma.candidate.count(),
+          prisma.project.count({ where: { isActive: true } }),
+          prisma.jobRole.count({ where: { isActive: true } }),
+          prisma.jobType.count({ where: { isActive: true } }),
+          prisma.country.count({ where: { isActive: true } }),
+          prisma.job.count({
+      where: {
+              candidateJobs: { none: { isActive: true } }
+            }
+          })
+        ]);
+
+      responseData.summary = {
+        totalJobs,
+        activeJobs,
+        draftJobs,
+        closedJobs,
+        totalCandidates,
+        jobsWithoutCandidates,
+        totalProjects,
+        totalJobRole: totalJobRoles,
+        totalJobType: totalJobTypes,
+        totalCountries,
+      };
+    }
+
+    // ---------------- JOBS DISTRIBUTION ---------------- //
+    if (includes.length === 0 || includes.includes('jobsDistribution')) {
+      // Build project filter
+      const projectFilter: any = { isActive: true };
+      if (projectId) {
+        projectFilter.id = projectId;
+      }
+      if (projectName) {
+        projectFilter.name = { contains: projectName, mode: 'insensitive' };
+      }
+
+      const projectsWithJobs = await prisma.project.findMany({
+        where: projectFilter,
+      select: {
+        id: true,
+        name: true,
+        jobs: {
+          select: {
+            id: true,
+            jobRole: { select: { id: true, name: true } },
+            jobType: { select: { id: true, name: true } },
+            currentStatus: { select: { status: true } },
+              candidateJobs: { where: { isActive: true }, select: { id: true } },
+              descriptionUrl: true,
+              isTestRequired: true,
+              createdAt: true,
+              jobDetails: { select: { minSalary: true, maxSalary: true } },
+              country: { select: { currency: true, currencySymbol: true } },
+          }
+        }
+      }
+    });
+
+      responseData.jobsDistribution.projectJobs = projectsWithJobs.map(p => {
+        const totalJobs = p.jobs.length;
+        const activeJobs = p.jobs.filter(j => j.currentStatus?.status === 'OPEN').length;
+        const draftJobs = p.jobs.filter(j => j.currentStatus?.status === 'DRAFT').length;
+        const closedJobs = p.jobs.filter(j => j.currentStatus?.status === 'CLOSED').length;
+        const totalCandidates = p.jobs.reduce((sum, j) => sum + j.candidateJobs.length, 0);
+
+        const minSalaries = p.jobs.map(j => j.jobDetails?.minSalary).filter((v): v is number => typeof v === 'number');
+        const maxSalaries = p.jobs.map(j => j.jobDetails?.maxSalary).filter((v): v is number => typeof v === 'number');
+
+        return {
+      projectId: p.id,
+      projectName: p.name,
+          totalJobs,
+          jobsByStatus: {
+            draft: draftJobs,
+            open: activeJobs,
+            closed: closedJobs,
+          },
+          totalCandidates,
+          avgSalaryRange: {
+            min: minSalaries.length ? Math.round(minSalaries.reduce((s, n) => s + n, 0) / minSalaries.length) : null,
+            max: maxSalaries.length ? Math.round(maxSalaries.reduce((s, n) => s + n, 0) / maxSalaries.length) : null,
+            currency: p.jobs[0]?.country?.currency || null,
+            currencySymbol: p.jobs[0]?.country?.currencySymbol || null,
+          },
+      jobs: p.jobs.map(j => ({
+        jobId: j.id,
+        jobRole: j.jobRole?.name || null,
+        jobType: j.jobType?.name || null,
+        status: j.currentStatus?.status || null,
+            candidateCount: j.candidateJobs.length,
+            hasJD: Boolean(j.descriptionUrl),
+            hasTestRequired: Boolean(j.isTestRequired),
+            daysOpen: j.currentStatus?.status === 'OPEN'
+              ? Math.floor((Date.now() - j.createdAt.getTime()) / (1000 * 60 * 60 * 24))
+              : null,
+            salaryRange: {
+              min: j.jobDetails?.minSalary || null,
+              max: j.jobDetails?.maxSalary || null,
+              currency: j.country?.currency || null,
+            }
+          }))
+        };
+      }).sort((a, b) => b.totalJobs - a.totalJobs);
+    }
+
+    // ---------------- ROLE DISTRIBUTION ---------------- //
+    if (includes.length === 0 || includes.includes('roleDistribution')) {
+      // Build job filter for role distribution
+      const jobFilterForRole: any = {};
+      if (projectId) {
+        jobFilterForRole.projectId = projectId;
+      }
+      if (projectName) {
+        jobFilterForRole.project = {
+          name: { contains: projectName, mode: 'insensitive' }
+        };
+      }
+      const statusParamForRole = req.query.jobStatus as string | undefined;
+      if (statusParamForRole) {
+        jobFilterForRole.currentStatus = { status: statusParamForRole as JobStatusValue };
+      }
+
+    const groupedByRole = await prisma.job.groupBy({
+      by: ['jobRoleId'],
+        where: jobFilterForRole,
+        _count: { _all: true },
+    });
+
+    const roles = await prisma.jobRole.findMany({
+        where: { id: { in: groupedByRole.map(g => g.jobRoleId).filter(Boolean) as string[] } },
+      select: { id: true, name: true }
+    });
+
+    const roleIdToName = new Map(roles.map(r => [r.id, r.name]));
+
+      responseData.jobsDistribution.roleDistribution = (await Promise.all(
+        groupedByRole.map(async g => {
+          const baseWhere: any = { jobRoleId: g.jobRoleId, ...(projectId ? { projectId } : {}), ...(projectName ? { project: { name: { contains: projectName, mode: 'insensitive' } } } : {}) };
+          const draft = await prisma.job.count({ where: { ...baseWhere, currentStatus: { status: JobStatusValue.DRAFT } } });
+          const open = await prisma.job.count({ where: { ...baseWhere, currentStatus: { status: JobStatusValue.OPEN } } });
+          const closed = await prisma.job.count({ where: { ...baseWhere, currentStatus: { status: JobStatusValue.CLOSED } } });
+
+          if (statusParamForRole) {
+            const desired = (statusParamForRole as JobStatusValue);
+            return {
+              jobRoleId: g.jobRoleId,
+              jobRoleName: roleIdToName.get(g.jobRoleId) || 'Unknown',
+              jobCount: g._count._all,
+              statusBreakdown: {
+                draft: desired === JobStatusValue.DRAFT ? draft : 0,
+                open: desired === JobStatusValue.OPEN ? open : 0,
+                closed: desired === JobStatusValue.CLOSED ? closed : 0,
+              }
+            };
+          }
+
+          return {
+            jobRoleId: g.jobRoleId,
+            jobRoleName: roleIdToName.get(g.jobRoleId) || 'Unknown',
+            jobCount: g._count._all,
+            statusBreakdown: { draft, open, closed }
+          };
+        })
+      )).sort((a, b) => b.jobCount - a.jobCount);
+    }
+
+    // ---------------- TYPE DISTRIBUTION ---------------- //
+    if (includes.length === 0 || includes.includes('typeDistribution')) {
+      // Build job filter for type distribution
+      const jobFilterForType: any = {};
+      if (projectId) {
+        jobFilterForType.projectId = projectId;
+      }
+      if (projectName) {
+        jobFilterForType.project = {
+          name: { contains: projectName, mode: 'insensitive' }
+        };
+      }
+      const statusParamForType = req.query.jobStatus as string | undefined;
+      if (statusParamForType) {
+        jobFilterForType.currentStatus = { status: statusParamForType as JobStatusValue };
+      }
+
+      const groupedByType = await prisma.job.groupBy({
+        by: ['jobTypeId'],
+        where: jobFilterForType,
+        _count: { _all: true },
+      });
+
+      const types = await prisma.jobType.findMany({
+        where: { id: { in: groupedByType.map(g => g.jobTypeId).filter(Boolean) as string[] } },
+        select: { id: true, name: true }
+      });
+
+      const typeIdToName = new Map(types.map(t => [t.id, t.name]));
+
+      responseData.jobsDistribution.typeDistribution = (await Promise.all(
+        groupedByType.map(async g => {
+          const baseWhere: any = { jobTypeId: g.jobTypeId, ...(projectId ? { projectId } : {}), ...(projectName ? { project: { name: { contains: projectName, mode: 'insensitive' } } } : {}) };
+          const draft = await prisma.job.count({ where: { ...baseWhere, currentStatus: { status: JobStatusValue.DRAFT } } });
+          const open = await prisma.job.count({ where: { ...baseWhere, currentStatus: { status: JobStatusValue.OPEN } } });
+          const closed = await prisma.job.count({ where: { ...baseWhere, currentStatus: { status: JobStatusValue.CLOSED } } });
+
+          if (statusParamForType) {
+            const desired = (statusParamForType as JobStatusValue);
+            return {
+              jobTypeId: g.jobTypeId,
+              jobTypeName: typeIdToName.get(g.jobTypeId) || 'Unknown',
+              jobCount: g._count._all,
+              statusBreakdown: {
+                draft: desired === JobStatusValue.DRAFT ? draft : 0,
+                open: desired === JobStatusValue.OPEN ? open : 0,
+                closed: desired === JobStatusValue.CLOSED ? closed : 0,
+              }
+            };
+          }
+
+          return {
+            jobTypeId: g.jobTypeId,
+            jobTypeName: typeIdToName.get(g.jobTypeId) || 'Unknown',
+            jobCount: g._count._all,
+            statusBreakdown: { draft, open, closed }
+          };
+        })
+      )).sort((a, b) => b.jobCount - a.jobCount);
+    }
+
+    // ---------------- JOB TREND ---------------- //
+    if (includes.length === 0 || includes.includes('jobTrend')) {
+      const granularityRaw = (req.query.granularity as string) || 'daily';
+      const jobStatus = (req.query.jobStatus as string) || undefined;
+
+      let granularity: 'daily' | 'weekly' | 'monthly' =
+        ['daily', 'weekly', 'monthly'].includes(granularityRaw)
+          ? (granularityRaw as any)
+          : 'daily';
+
+      const now = new Date();
+      let startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
+      let endDate = req.query.endDate ? new Date(req.query.endDate as string) : now;
+
+      // Support relative ranges; also auto-set granularity based on which relative filter is used
+      const daysParam = req.query.days as string | undefined;
+      const weeksParam = req.query.weeks as string | undefined;
+      const monthsParam = req.query.months as string | undefined;
+
+      if (daysParam) {
+        granularity = 'daily';
+      } else if (weeksParam) {
+        granularity = 'weekly';
+      } else if (monthsParam) {
+        granularity = 'monthly';
+      }
+
+      if (!startDate) {
+        // Priority: days > weeks > months
+        if (daysParam) {
+          const d = Number(daysParam);
+          if (!isNaN(d) && d > 0) {
+            const s = new Date(endDate);
+            s.setDate(s.getDate() - (d - 1));
+            startDate = s;
+          }
+        } else if (weeksParam) {
+          const w = Number(weeksParam);
+          if (!isNaN(w) && w > 0) {
+            const s = new Date(endDate);
+            s.setDate(s.getDate() - (w * 7 - 1));
+            startDate = s;
+          }
+        } else if (monthsParam) {
+          const m = Number(monthsParam);
+          if (!isNaN(m) && m > 0) {
+            const s = new Date(endDate);
+            s.setMonth(s.getMonth() - m);
+            s.setDate(s.getDate() + 1); // inclusive
+            startDate = s;
+          }
+        }
+
+        // Fallback default window by granularity when no relative provided
+        if (!startDate) {
+          const defaultStart = new Date(endDate);
+          if (granularity === 'daily') defaultStart.setDate(defaultStart.getDate() - 29);
+          else if (granularity === 'weekly') defaultStart.setDate(defaultStart.getDate() - 7 * 11);
+          else defaultStart.setMonth(defaultStart.getMonth() - 11);
+          startDate = defaultStart;
+        }
+      }
+
+      // Build job filter for trend
+      const jobFilterForTrend: any = {
+        createdAt: { gte: startDate, lte: endDate },
+        ...(jobStatus ? { currentStatus: { status: jobStatus as JobStatusValue } } : {})
+      };
+      
+      if (projectId) {
+        jobFilterForTrend.projectId = projectId;
+      }
+      if (projectName) {
+        jobFilterForTrend.project = {
+          name: { contains: projectName, mode: 'insensitive' }
+        };
+      }
+
+   const trendJobs = await prisma.job.findMany({
+        where: jobFilterForTrend,
+     select: {
+       id: true,
+       createdAt: true,
+          jobRole: { select: { name: true } },
+          project: { select: { name: true } },
+          currentStatus: { select: { status: true } }
+     },
+     orderBy: { createdAt: 'asc' },
+   });
+
+      responseData.jobsDistribution.jobTrend = {
+        granularity,
+        range: { startDate, endDate },
+        details: trendJobs.map(j => ({
+     jobId: j.id,
+     createdAt: j.createdAt,
+     jobRole: j.jobRole?.name || null,
+     project: j.project?.name || null,
+          jobStatus: j.currentStatus?.status || null
+        })),
+      };
+    }
+
+    // ---------------- CANDIDATE DISTRIBUTION ---------------- //
+    if (includes.length === 0 || includes.includes('candidateDistribution')) {
+      // Build job filter for candidate distribution
+      const jobFilterForCandidate: any = {};
+      if (projectId) {
+        jobFilterForCandidate.projectId = projectId;
+      }
+      if (projectName) {
+        jobFilterForCandidate.project = {
+          name: { contains: projectName, mode: 'insensitive' }
+        };
+      }
+
+      const jobTypes = await prisma.jobType.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          name: true,
+          jobs: {
+            where: jobFilterForCandidate,
+            select: {
+              candidateJobs: { where: { isActive: true }, select: { id: true } }
+            }
+          }
+        }
+      });
+
+      const jobRoles = await prisma.jobRole.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          name: true,
+          jobs: {
+            where: jobFilterForCandidate,
+            select: {
+              candidateJobs: { where: { isActive: true }, select: { id: true } }
+            }
+          }
+        }
+      });
+
+      responseData.candidateDistribution = {
+        byJobType: jobTypes.map(t => ({
+          jobTypeId: t.id,
+          jobTypeName: t.name,
+          candidateCount: t.jobs.reduce((sum, j) => sum + j.candidateJobs.length, 0),
+        })).sort((a, b) => b.candidateCount - a.candidateCount),
+        byJobRole: jobRoles.map(r => ({
+          jobRoleId: r.id,
+          jobRoleName: r.name,
+          candidateCount: r.jobs.reduce((sum, j) => sum + j.candidateJobs.length, 0),
+        })).sort((a, b) => b.candidateCount - a.candidateCount)
+      };
+    }
+
+    return successResponse(
+      res,
+      responseData,
+      {},
+      'Enhanced analytics fetched successfully',
+      200
+    );
+
+  } catch (error) {
+    console.error('Error fetching analytics:', error);
+    return errorResponse(res, {}, error, 'Failed to fetch analytics', 500);
   }
 };
 
