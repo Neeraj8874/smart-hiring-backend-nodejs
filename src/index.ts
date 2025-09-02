@@ -21,8 +21,7 @@ const allowedOrigins = [
 app.use(
   cors({
     origin: function (origin, callback) {
-
-      if (!origin) return callback(null, true);
+      if (!origin) return callback(null, true); // allow tools like Postman
       if (allowedOrigins.includes(origin)) return callback(null, true);
       return callback(new Error('Not allowed by CORS'));
     },
@@ -33,20 +32,9 @@ app.use(
       'Authorization',
       'ngrok-skip-browser-warning'
     ],
-    optionsSuccessStatus: 204,
+    optionsSuccessStatus: 204
   })
 );
-
-app.options('*', cors({
-  origin: allowedOrigins,
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: [
-    'Content-Type',
-    'Authorization',
-    'ngrok-skip-browser-warning'
-  ],
-}));
 
 app.use(cookieParser());
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
