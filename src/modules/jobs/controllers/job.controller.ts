@@ -1605,7 +1605,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
   try {
     const includesParam = (req.query.include as string) || '';
     // Support aliases (case-insensitive), dedupe, and normalize to canonical sections
-    const includeAliasMap: Record<string, 'summary' | 'jobsDistribution' | 'roleDistribution' | 'typeDistribution' | 'jobTrend' | 'candidateDistribution'> = {
+    const includeAliasMap: Record<string, 'summary' | 'jobsDistribution' | 'roleDistribution' | 'typeDistribution' | 'jobTrend' | 'candidateDistribution' | 'topSkillsInDemand'> = {
       summary: 'summary',
       jobsdistribution: 'jobsDistribution',
       projectjobs: 'jobsDistribution',
@@ -1619,6 +1619,10 @@ export const getAnalytics = async (req: Request, res: Response) => {
       candidatedistribution: 'candidateDistribution',
       byjobtype: 'candidateDistribution',
       byjobrole: 'candidateDistribution',
+      topskillsindemand: 'topSkillsInDemand',
+      topSkillsInDemand: 'topSkillsInDemand',
+      skillsindemand: 'topSkillsInDemand',
+      skillsInDemand: 'topSkillsInDemand',
     } as any;
 
     const includes = Array.from(
@@ -1639,6 +1643,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
       summary: {},
       jobsDistribution: {},
       candidateDistribution: {},
+      topSkillsInDemand: {},
     };
 
     // ---------------- SUMMARY ---------------- //
@@ -2032,6 +2037,87 @@ export const getAnalytics = async (req: Request, res: Response) => {
           jobRoleName: r.name,
           candidateCount: r.jobs.reduce((sum, j) => sum + j.candidateJobs.length, 0),
         })).sort((a, b) => b.candidateCount - a.candidateCount)
+      };
+    }
+
+    // ---------------- TOP SKILLS IN DEMAND ---------------- //
+    if (includes.length === 0 || includes.includes('topSkillsInDemand')) {
+      // Build job filter for skills analysis
+      const jobFilterForSkills: any = { isActive: true };
+      if (projectId) {
+        jobFilterForSkills.projectId = projectId;
+      }
+      if (projectName) {
+        jobFilterForSkills.project = {
+          name: { contains: projectName, mode: 'insensitive' }
+        };
+      }
+
+      // Get skills with their usage count across all jobs
+      const skillsWithCount = await prisma.skill.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          name: true,
+          jobs: {
+            where: {
+              isActive: true,
+              job: jobFilterForSkills
+            },
+            select: {
+              id: true,
+              type: true,
+              skillLevel: {
+                select: {
+                  id: true,
+                  name: true,
+                  minExp: true,
+                  maxExp: true
+                }
+              }
+            }
+          }
+        }
+      });
+
+             // Process and sort skills by demand (usage count)
+       const topSkillsData = skillsWithCount
+         .map(skill => ({
+           skillId: skill.id,
+           skillName: skill.name,
+           totalUsage: skill.jobs.length,
+           primaryUsage: skill.jobs.filter(js => js.type === 'PRIMARY').length,
+           secondaryUsage: skill.jobs.filter(js => js.type === 'SECONDARY').length,
+           skillLevels: skill.jobs.reduce((levels, jobSkill) => {
+             const levelName = jobSkill.skillLevel.name;
+             levels[levelName] = (levels[levelName] || 0) + 1;
+             return levels;
+           }, {} as Record<string, number>),
+           averageExperienceRange: {
+             min: skill.jobs.length > 0 
+               ? Math.min(...skill.jobs.map(js => js.skillLevel.minExp || 0).filter(exp => exp > 0))
+               : 0,
+             max: skill.jobs.length > 0 
+               ? Math.max(...skill.jobs.map(js => js.skillLevel.maxExp || 0).filter(exp => exp > 0))
+               : 0
+           }
+         }))
+         .filter(skill => skill.totalUsage > 0) // Only include skills that are actually used
+         .sort((a, b) => b.totalUsage - a.totalUsage) // Sort by total usage (demand)
+         .slice(0, 5); // Limit to top 5 skills only
+
+      responseData.topSkillsInDemand = {
+        totalSkills: topSkillsData.length,
+        skills: topSkillsData,
+        summary: {
+          mostDemandedSkill: topSkillsData[0] || null,
+          averageUsagePerSkill: topSkillsData.length > 0 
+            ? Math.round(topSkillsData.reduce((sum, skill) => sum + skill.totalUsage, 0) / topSkillsData.length)
+            : 0,
+          skillsWithHighDemand: topSkillsData.filter(skill => skill.totalUsage >= 5).length, // Skills used in 5+ jobs
+          primarySkillsCount: topSkillsData.filter(skill => skill.primaryUsage > 0).length,
+          secondarySkillsCount: topSkillsData.filter(skill => skill.secondaryUsage > 0).length
+        }
       };
     }
 
