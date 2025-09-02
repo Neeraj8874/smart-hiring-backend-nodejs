@@ -16,7 +16,7 @@ const sendEmailViaService = async (jobId: string, userId: string, candidateIds: 
 
     const response = await fetch('http://44.222.228.28/api/email/send', {
       method: 'POST',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(emailPayload)
@@ -49,27 +49,27 @@ export const sendTestLinksToMultipleCandidates = async (req: Request, res: Respo
 
     // Validation
     if (!Array.isArray(jobRequests) || jobRequests.length === 0) {
-       errorResponse(res, {}, {}, 'Request body must be a non-empty array of job requests', 400);
-       return
+      errorResponse(res, {}, {}, 'Request body must be a non-empty array of job requests', 400);
+      return
     }
 
     // Validate each job request
     for (let i = 0; i < jobRequests.length; i++) {
       const jobRequest = jobRequests[i];
-      
+
       if (!jobRequest.jobId) {
-         errorResponse(res, {}, {}, `Job ID is required for request at index ${i}`, 400);
-         return
+        errorResponse(res, {}, {}, `Job ID is required for request at index ${i}`, 400);
+        return
       }
-      
+
       if (!jobRequest.userId) {
-         errorResponse(res, {}, {}, `User ID is required for request at index ${i}`, 400);
-         return
+        errorResponse(res, {}, {}, `User ID is required for request at index ${i}`, 400);
+        return
       }
-      
+
       if (!jobRequest.candidateIds || !Array.isArray(jobRequest.candidateIds) || jobRequest.candidateIds.length === 0) {
-         errorResponse(res, {}, {}, `Candidate IDs array is required and cannot be empty for request at index ${i}`, 400);
-         return
+        errorResponse(res, {}, {}, `Candidate IDs array is required and cannot be empty for request at index ${i}`, 400);
+        return
       }
     }
 
@@ -86,13 +86,13 @@ export const sendTestLinksToMultipleCandidates = async (req: Request, res: Respo
       try {
         const jobResult = await processSingleJobRequest(jobRequest, expiresAt);
         jobResults.push(jobResult);
-        
+
         totalSuccessful += jobResult.successful;
         totalFailed += jobResult.failed;
         totalWarnings += jobResult.warnings || 0;
       } catch (jobError) {
         console.error(`Error processing job ${jobRequest.jobId}:`, jobError);
-        
+
         const errorResult = {
           jobId: jobRequest.jobId,
           userId: jobRequest.userId,
@@ -109,7 +109,7 @@ export const sendTestLinksToMultipleCandidates = async (req: Request, res: Respo
             message: jobError instanceof Error ? jobError.message : 'Failed to process job request'
           }]
         };
-        
+
         jobResults.push(errorResult);
         totalFailed += jobRequest.candidateIds.length;
       }
@@ -131,26 +131,26 @@ export const sendTestLinksToMultipleCandidates = async (req: Request, res: Respo
     };
 
     if (totalSuccessful === 0) {
-       errorResponse(res, responseData, {}, 'Failed to send test to any candidates across all jobs', 400);
-       return
+      errorResponse(res, responseData, {}, 'Failed to send test to any candidates across all jobs', 400);
+      return
     }
 
     if (totalFailed > 0 || totalWarnings > 0) {
-      const message = `Test sent to ${totalSuccessful} candidates across ${jobResults.length} jobs` + 
+      const message = `Test sent to ${totalSuccessful} candidates across ${jobResults.length} jobs` +
         (totalFailed > 0 ? ` with ${totalFailed} failures` : '') +
         (totalWarnings > 0 ? ` and ${totalWarnings} warnings` : '');
-       successResponse(res, responseData, {}, message, 207);
-       return
+      successResponse(res, responseData, {}, message, 207);
+      return
     }
 
-     successResponse(res, responseData, {}, 
+    successResponse(res, responseData, {},
       `Test successfully sent to all ${totalSuccessful} candidates across ${jobResults.length} jobs`, 200);
-      return
+    return
 
   } catch (error) {
     console.error('Error in sendTestLinksToMultipleCandidates:', error);
-     errorResponse(res, {}, error, 'Failed to process test sending request');
-     return
+    errorResponse(res, {}, error, 'Failed to process test sending request');
+    return
   }
 };
 
@@ -158,89 +158,53 @@ export const sendTestLinksToMultipleCandidates = async (req: Request, res: Respo
 async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Date) {
   const { jobId, userId, candidateIds } = jobRequest;
 
-  // Verify job exists and is active with test requirement
   const job = await prisma.job.findFirst({
-    where: { 
-      id: jobId,
-      isActive: true
-    },
-    include: {
-      jobRole: true,
-      project: true,
-      currentStatus: true
-    }
+    where: { id: jobId, isActive: true },
+    include: { jobRole: true, project: true, currentStatus: true },
   });
 
-  if (!job) {
-    throw new Error('Job not found or inactive');
-  }
+  if (!job) throw new Error('Job not found or inactive');
 
-  // Check if test is required for this job
-  if (!job.isTestRequired) {
-    throw new Error('Test is not required for this job');
-  }
+  if (!job.isTestRequired) throw new Error('Test is not required for this job');
 
-  // Check job status - only allow for OPEN jobs
-  if (job.currentStatus?.status !== 'OPEN') {
-    throw new Error('Test can only be sent for jobs with OPEN status');
-  }
+  if (job.currentStatus?.status !== 'OPEN') throw new Error('Test can only be sent for jobs with OPEN status');
 
-  // Verify user exists and is active
-  const user = await prisma.user.findFirst({
-    where: { 
-      id: userId,
-      isActive: true
-    }
-  });
+  const user = await prisma.user.findFirst({ where: { id: userId, isActive: true } });
+  if (!user) throw new Error('User not found or inactive');
 
-  if (!user) {
-    throw new Error('User not found or inactive');
-  }
-
-  // Get all candidate jobs for the specified job and candidates
   const candidateJobs = await prisma.candidateJob.findMany({
     where: {
-      jobId: jobId,
-      candidateId: {
-        in: candidateIds
-      },
+      jobId,
+      candidateId: { in: candidateIds },
       isActive: true,
-      candidate: {
-        isActive: true
-      }
+      candidate: { isActive: true },
     },
-    include: {
-      candidate: true
-    }
+    include: { candidate: true },
   });
 
-  // All candidateJobs here will have active candidates due to the where clause
   const validCandidateJobs = candidateJobs;
-
   if (validCandidateJobs.length === 0) {
     throw new Error('No active candidate applications found for the specified job and candidates');
   }
 
-  // Check for candidates who already have test links or completed tests
   const candidatesWithExistingTests = validCandidateJobs.filter(cj => cj.testLink !== null);
   const candidatesWithCompletedTests = validCandidateJobs.filter(cj => cj.testCompletedAt !== null);
 
-  // Only process candidates who don't have test links yet
-  const candidatesToProcess = validCandidateJobs.filter(cj => 
-    cj.testLink === null && 
-    cj.testCompletedAt === null &&
-    !['Test Sent', 'Test Completed', 'Test In Progress'].includes(cj.status)
+  const candidatesToProcess = validCandidateJobs.filter(
+    cj =>
+      cj.testLink === null &&
+      cj.testCompletedAt === null &&
+      !['Test Sent', 'Test Completed', 'Test In Progress'].includes(cj.status)
   );
 
   if (candidatesToProcess.length === 0) {
     throw new Error('All specified candidates already have tests assigned or completed');
   }
 
-  const results = [];
-  const errors = [];
-  const warnings = [];
+  const results: any[] = [];
+  const errors: any[] = [];
+  const warnings: any[] = [];
 
-  // Add warnings for candidates with existing tests
   if (candidatesWithExistingTests.length > 0) {
     warnings.push({
       type: 'existing_tests',
@@ -249,8 +213,8 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
         candidateId: cj.candidateId,
         candidateName: `${cj.candidate.firstName} ${cj.candidate.lastName}`,
         status: cj.status,
-        testSentAt: cj.testSentAt
-      }))
+        testSentAt: cj.testSentAt,
+      })),
     });
   }
 
@@ -261,83 +225,117 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
       candidates: candidatesWithCompletedTests.map(cj => ({
         candidateId: cj.candidateId,
         candidateName: `${cj.candidate.firstName} ${cj.candidate.lastName}`,
-        testCompletedAt: cj.testCompletedAt
-      }))
+        testCompletedAt: cj.testCompletedAt,
+      })),
     });
   }
 
-  // Prepare candidate IDs for email service
-  const candidateIdsForEmail = candidatesToProcess.map(cj => cj.candidateId);
+  const mapping = await prisma.jobRoleAssessmentMapping.findUnique({
+    where: { jobRoleId: job.jobRoleId },
+  });
 
+  if (!mapping || !mapping.mettlAssessmentId) {
+    throw new Error('No Mettl assessment mapping found for this job role');
+  }
+
+  const emailSvcUrl = process.env.EMAIL_SVC_URL;
+  if (!emailSvcUrl) throw new Error('EMAIL_SVC_URL is not configured');
+
+  const schedulePayload = {
+    assessmentId: mapping.mettlAssessmentId,
+    schedule: {
+      name: `JOB-${job.jobId ?? job.id}-${Date.now()}`,
+      sourceApp: 'Smart-Hiring',
+      access: { type: 'OpenForAll' }, // or "ByInvitation"
+      scheduleType: 'AlwaysOn',
+      // optional webhooks:
+      ...(process.env.METTL_HOOK_START ? { testStartNotificationUrl: process.env.METTL_HOOK_START } : {}),
+      ...(process.env.METTL_HOOK_FINISH ? { testFinishNotificationUrl: process.env.METTL_HOOK_FINISH } : {}),
+      ...(process.env.METTL_HOOK_GRADED ? { testGradedNotificationUrl: process.env.METTL_HOOK_GRADED } : {}),
+    },
+  };
+
+  const scheduleResp = await fetch(`${emailSvcUrl}/api/mettl/schedules`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify(schedulePayload),
+  });
+
+  if (!scheduleResp.ok) {
+    const txt = await scheduleResp.text().catch(() => '');
+    throw new Error(`Failed to create schedule via Emails Service: HTTP ${scheduleResp.status} ${txt}`);
+  }
+
+  const scheduleData: {
+    status?: string;
+    scheduleAccessKey?: string;
+    scheduleLink?: string;
+  } = await scheduleResp.json().catch(() => ({} as any));
+
+  if (!scheduleData?.scheduleLink) {
+    throw new Error('Emails Service did not return scheduleLink');
+  }
+
+  const scheduleLink = scheduleData.scheduleLink;
+
+  // 6) Send email via service (keep your existing flow)
+  //    (If your Email Service reads links from DB, you could update testLink first and then call sendEmailViaService.
+  //     Keeping your original order here to minimize behavioral change.)
   try {
-    // Call email service with the exact payload format
+    const candidateIdsForEmail = candidatesToProcess.map(cj => cj.candidateId);
     await sendEmailViaService(jobId, userId, candidateIdsForEmail);
 
-    // If email service succeeds, update database for all processed candidates
+    // 7) Update DB for each processed candidate with the scheduleLink (instead of uuid)
     for (const candidateJob of candidatesToProcess) {
       try {
-        const testLink = uuid();
-
-        // Update candidate job with test information
         await prisma.candidateJob.update({
           where: { id: candidateJob.id },
           data: {
-            testLink: testLink,
+            testLink: scheduleLink,
             testSentAt: new Date(),
             status: 'Test Sent',
-            updatedAt: new Date()
-          }
+            updatedAt: new Date(),
+          },
         });
 
         results.push({
           candidateId: candidateJob.candidateId,
           candidateName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`,
           email: candidateJob.candidate.email,
-          testLink: `https://smart-hiring.com/test/${testLink}`,
+          testLink: scheduleLink,        // <-- return the actual Mettl schedule link
           status: 'success',
-          sentAt: new Date().toISOString()
+          sentAt: new Date().toISOString(),
         });
-
       } catch (candidateError) {
         console.error(`Error updating candidate ${candidateJob.candidateId}:`, candidateError);
         errors.push({
           candidateId: candidateJob.candidateId,
           candidateName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`,
-          error: candidateError instanceof Error ? candidateError.message : 'Database update failed'
+          error: candidateError instanceof Error ? candidateError.message : 'Database update failed',
         });
       }
     }
-
   } catch (emailError) {
     console.error('Email service failed:', emailError);
-    throw new Error(`Failed to send emails via email service: ${emailError instanceof Error ? emailError.message : 'Unknown error'}`);
+    throw new Error(
+      `Failed to send emails via email service: ${emailError instanceof Error ? emailError.message : 'Unknown error'
+      }`
+    );
   }
 
-  // Check for candidates that weren't found or were inactive
   const processedCandidateIds = validCandidateJobs.map(cj => cj.candidateId);
   const notFoundCandidates = candidateIds.filter(id => !processedCandidateIds.includes(id));
-  
-  for (const candidateId of notFoundCandidates) {
-    // Check if candidate exists but is inactive or not applied for job
-    const candidateExists = await prisma.candidate.findUnique({
-      where: { id: candidateId }
-    });
 
+  for (const candidateId of notFoundCandidates) {
+    const candidateExists = await prisma.candidate.findUnique({ where: { id: candidateId } });
     if (!candidateExists) {
-      errors.push({
-        candidateId,
-        error: 'Candidate not found'
-      });
+      errors.push({ candidateId, error: 'Candidate not found' });
     } else if (!candidateExists.isActive) {
-      errors.push({
-        candidateId,
-        error: 'Candidate is inactive'
-      });
+      errors.push({ candidateId, error: 'Candidate is inactive' });
     } else {
-      errors.push({
-        candidateId,
-        error: 'Candidate not applied for this job or application is inactive'
-      });
+      errors.push({ candidateId, error: 'Candidate not applied for this job or application is inactive' });
     }
   }
 
@@ -353,7 +351,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     testExpiresAt: expiresAt.toISOString(),
     results,
     errors: errors.length > 0 ? errors : undefined,
-    // warnings: warnings.length > 0 ? warnings : undefined
+    // warnings: warnings.length > 0 ? warnings : undefined,
   };
 }
 
@@ -363,11 +361,11 @@ export const getMultipleJobTestStatus = async (req: Request, res: Response) => {
     const { jobIds, candidateIds } = req.query;
 
     if (!jobIds) {
-       errorResponse(res, {}, {}, 'Job IDs are required', 400);
-       return
+      errorResponse(res, {}, {}, 'Job IDs are required', 400);
+      return
     }
 
-    const jobIdArray = Array.isArray(jobIds) 
+    const jobIdArray = Array.isArray(jobIds)
       ? jobIds as string[]
       : (jobIds as string).split(',');
 
@@ -379,10 +377,10 @@ export const getMultipleJobTestStatus = async (req: Request, res: Response) => {
     };
 
     if (candidateIds) {
-      const candidateIdArray = Array.isArray(candidateIds) 
+      const candidateIdArray = Array.isArray(candidateIds)
         ? candidateIds as string[]
         : (candidateIds as string).split(',');
-      
+
       whereClause.candidateId = {
         in: candidateIdArray
       };
@@ -426,7 +424,7 @@ export const getMultipleJobTestStatus = async (req: Request, res: Response) => {
 
     const totalCandidates = candidateJobs.length;
 
-     successResponse(res, { 
+    successResponse(res, {
       jobs: jobStatusData,
       summary: {
         totalJobs: jobIdArray.length,
@@ -439,8 +437,8 @@ export const getMultipleJobTestStatus = async (req: Request, res: Response) => {
 
   } catch (error) {
     console.error('Error in getMultipleJobTestStatus:', error);
-     errorResponse(res, {}, error, 'Failed to retrieve test status');
-     return
+    errorResponse(res, {}, error, 'Failed to retrieve test status');
+    return
   }
 };
 
@@ -450,13 +448,13 @@ export const sendTestToSelectedCandidates = async (req: Request, res: Response) 
     // Convert single job request to array format and call the new function
     const singleJobRequest = [req.body];
     req.body = singleJobRequest;
-    
+
     return await sendTestLinksToMultipleCandidates(req, res);
-     
+
   } catch (error) {
     console.error('Error in sendTestToSelectedCandidates:', error);
-     errorResponse(res, {}, error, 'Failed to send test to candidates');
-     return
+    errorResponse(res, {}, error, 'Failed to send test to candidates');
+    return
   }
 };
 
@@ -467,8 +465,8 @@ export const getTestStatus = async (req: Request, res: Response) => {
     const { candidateIds } = req.query;
 
     if (!jobId) {
-       errorResponse(res, {}, {}, 'Job ID is required', 400);
-       return
+      errorResponse(res, {}, {}, 'Job ID is required', 400);
+      return
     }
 
     let whereClause: any = {
@@ -477,10 +475,10 @@ export const getTestStatus = async (req: Request, res: Response) => {
     };
 
     if (candidateIds) {
-      const candidateIdArray = Array.isArray(candidateIds) 
+      const candidateIdArray = Array.isArray(candidateIds)
         ? candidateIds as string[]
         : (candidateIds as string).split(',');
-      
+
       whereClause.candidateId = {
         in: candidateIdArray
       };
@@ -507,13 +505,13 @@ export const getTestStatus = async (req: Request, res: Response) => {
       hasTestLink: !!cj.testLink
     }));
 
-     successResponse(res, { candidateTestStatus: statusData }, {}, 
+    successResponse(res, { candidateTestStatus: statusData }, {},
       `Retrieved test status for ${statusData.length} candidates`);
-      return
+    return
 
   } catch (error) {
     console.error('Error in getTestStatus:', error);
-     errorResponse(res, {}, error, 'Failed to retrieve test status');
-     return
+    errorResponse(res, {}, error, 'Failed to retrieve test status');
+    return
   }
 };
