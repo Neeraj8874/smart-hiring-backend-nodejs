@@ -11,7 +11,42 @@ import { authUserRoutes } from './modules/auth';
 dotenv.config();
 const app = express();
 
-app.use(cors());
+const allowedOrigins = [
+  'http://13.221.109.161',
+  'http://localhost:3000',
+  'http://44.222.228.28',
+  process.env.FRONTEND_URL || ''
+].filter(Boolean);
+
+app.use(
+  cors({
+    origin: function (origin, callback) {
+
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error('Not allowed by CORS'));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'ngrok-skip-browser-warning'
+    ],
+    optionsSuccessStatus: 204,
+  })
+);
+
+app.options('*', cors({
+  origin: allowedOrigins,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'ngrok-skip-browser-warning'
+  ],
+}));
 
 app.use(cookieParser());
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
