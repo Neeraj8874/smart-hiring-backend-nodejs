@@ -14,7 +14,8 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
     const file = req.file as Express.Multer.File;
 
     if (!file) {
-      return errorResponse(res, {}, {}, 'No files uploaded', HTTP_STATUS.BAD_REQUEST);
+       errorResponse(res, {}, {}, 'No files uploaded', HTTP_STATUS.BAD_REQUEST);
+       return
     }
 
     // Check if candidate exists
@@ -23,7 +24,8 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
     });
 
     if (!candidate) {
-      return errorResponse(res, {}, {}, 'Candidate not found', HTTP_STATUS.NOT_FOUND);
+       errorResponse(res, {}, {}, 'Candidate not found', HTTP_STATUS.NOT_FOUND);
+       return
     }
 
     // Read file from disk storage

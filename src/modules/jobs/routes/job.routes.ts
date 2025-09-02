@@ -1,11 +1,12 @@
 import express from 'express';
-import { createJob, fetchAllJobs, getAllJobs, getJobById, updateJob, getAnalytics } from '../controllers/job.controller';
+import { createJob, fetchAllJobs, getAllJobs, getJobById, updateJob, getAnalytics, createJobWithJD } from '../controllers/job.controller';
 import { verifyToken } from '../../../middleware/authMiddleware';
 import { generateJobDescriptionPdf, getAllJobsPreview, getJobPreviewById } from '../controllers/jobPreview.controller';
 
 const router = express.Router();
 
 router.post('/', verifyToken, createJob);
+router.post('/create-with-jd', verifyToken, createJobWithJD); // Enhanced API: Create Job + Generate JD
 router.get('/', verifyToken, getAllJobs);
 router.post('/fetch', verifyToken, fetchAllJobs);
 router.get('/analytics', verifyToken, getAnalytics);
