@@ -517,6 +517,7 @@ model SeniorityLevel {
   name      String     @unique
   minExp    Float?     @map("min_exp")  // in years
   maxExp    Float?     @map("max_exp")  // in years
+  description String?
   jobs      Job[]
   isActive  Boolean    @default(true) @map("is_active")
   createdAt DateTime   @default(now()) @map("created_at")

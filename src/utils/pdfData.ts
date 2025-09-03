@@ -58,6 +58,10 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
       },
       employmentType: true,
       workingCondition: true,
+      seniorityLevel: true,
+      department: true,
+      domain: true,
+      benefitsPerks: true,
       jobDetails: {
         include: {
           jobDetailQualifications: {
@@ -108,16 +112,21 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
     jobType: job.jobType.name,
     employmentType: job.employmentType?.name ?? '',
     workingCondition: job.workingCondition?.name ?? '',
+    seniorityLevel: job.seniorityLevel?.name ?? '',
+    department: job.department?.name ?? '',
+    domain: job.domain?.name ?? '',
+    benefitsPerks: job.benefitsPerks?.name ?? '',
+    openPositions: job.openPositions ?? 1,
+    keyResp: job.keyResp ?? [],
     skills: skillGroups,
     additionalRequirements: {
       minSalary: jobDetail?.minSalary?.toString() ?? '',
       maxSalary: jobDetail?.maxSalary?.toString() ?? '',
-      workingConditionNote: jobDetail?.workingConditionNote ?? '',
-      qualifications,
+      qualifications: qualifications,
     },
     staticDetails: {
+      aboutUs: job.description ?? '',
       jobSummary: job.jobSummary ?? '',
-      aboutUs: whyJoinUs,
     },
   };
 };
