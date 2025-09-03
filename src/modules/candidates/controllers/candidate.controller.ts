@@ -696,6 +696,7 @@ interface GetCandidatesRequest {
 export const fetchAllCandidates = async (req: Request, res: Response) => {
   try {
     // Default values with proper typing
+    const params = req.method === 'GET' ? req.query : req.body;
     const {
       page = 1,
       limit = 10,
@@ -731,7 +732,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
       order = 'desc',
       includeInactive = false,
       fields = [],
-    }: GetCandidatesRequest = req.body;
+    }: GetCandidatesRequest = params;
 
     // Validation
     if (page < 1) {
