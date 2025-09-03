@@ -525,6 +525,27 @@ export const getAllJobs = async (req: Request, res: Response) => {
       department: true,
       domain: true,
       benefitsPerks: true,
+      candidateJobs: {
+        where: { isActive: true },
+        include: {
+          candidate: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+            }
+          },
+          testReports: {
+            where: { isActive: true },
+            select: {
+              score: true,
+              passed: true,
+              createdAt: true,
+            }
+          }
+        }
+      },
       jobDetails: {
         include: {
           jobDetailQualifications: {
@@ -577,6 +598,44 @@ export const getAllJobs = async (req: Request, res: Response) => {
       }),
     ]);
 
+    // Process candidate analytics for each job
+    const jobsWithAnalytics = jobs.map(job => {
+      const candidateJobs = job.candidateJobs || [];
+      
+      // Calculate analytics
+      const analytics = {
+        totalCandidates: candidateJobs.length,
+        applied: candidateJobs.filter((cj: any) => cj.status === 'Applied').length,
+        testSent: candidateJobs.filter((cj: any) => cj.testSentAt && !cj.testCompletedAt).length,
+        testCompleted: candidateJobs.filter((cj: any) => cj.testCompletedAt).length,
+        testPassed: candidateJobs.filter((cj: any) => 
+          cj.testReports && cj.testReports.some((tr: any) => tr.passed === true)
+        ).length,
+        testFailed: candidateJobs.filter((cj: any) => 
+          cj.testReports && cj.testReports.some((tr: any) => tr.passed === false)
+        ).length,
+        shortlisted: candidateJobs.filter((cj: any) => cj.status === 'Shortlisted').length,
+        interviewed: candidateJobs.filter((cj: any) => cj.status === 'Interviewed').length,
+        offered: candidateJobs.filter((cj: any) => cj.status === 'Offered').length,
+        hired: candidateJobs.filter((cj: any) => cj.status === 'Hired').length,
+        rejected: candidateJobs.filter((cj: any) => cj.status === 'Rejected').length,
+        withdrawn: candidateJobs.filter((cj: any) => cj.status === 'Withdrawn').length,
+        averageTestScore: candidateJobs.length > 0 ? 
+          candidateJobs.reduce((sum: number, cj: any) => {
+            const scores = cj.testReports?.map((tr: any) => tr.score).filter((s: any) => s !== null) || [];
+            return sum + (scores.length > 0 ? scores.reduce((a: number, b: number) => a + b, 0) / scores.length : 0);
+          }, 0) / candidateJobs.length : 0
+      };
+
+      // Remove candidateJobs from response to keep it clean
+      const { candidateJobs: _, ...jobWithoutCandidates } = job;
+      
+      return {
+        ...jobWithoutCandidates,
+        candidateAnalytics: analytics
+      };
+    });
+
     successResponse(
       res,
       {
@@ -584,7 +643,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
         limit: pageSize,
         totalPages: Math.ceil(total / pageSize),
         totalItems: total,
-        jobs,
+        jobs: jobsWithAnalytics,
       },
       {},
       'Jobs fetched successfully',
