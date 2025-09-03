@@ -15,7 +15,11 @@ type CrudModelName =
   | 'skill' 
   | 'qualification' 
   | 'role'
-  | 'stream';
+  | 'stream'
+  | 'benefitsPerks'
+  | 'domain'
+  | 'department'
+  | 'seniorityLevel';
 
 // Generic CRUD factory with proper typing
 const createMetaHandlers = (modelName: CrudModelName) => {
@@ -461,4 +465,9 @@ export const skillLevelController = createMetaHandlers('skillLevel');
 export const skillController = createMetaHandlers('skill');
 export const qualificationController = createMetaHandlers('qualification');
 export const streamController = createMetaHandlers('stream');
+export const benefitsPerksController = createMetaHandlers('benefitsPerks');
+export const domainController = createMetaHandlers('domain');
+export const departmentController = createMetaHandlers('department');
+export const seniorityLevelController = createMetaHandlers('seniorityLevel');
+
 // export const roleController = createMetaHandlers('role');
