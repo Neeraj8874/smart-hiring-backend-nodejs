@@ -285,7 +285,6 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
   //     Keeping your original order here to minimize behavioral change.)
   try {
     const candidateIdsForEmail = candidatesToProcess.map(cj => cj.candidateId);
-    await sendEmailViaService(jobId, userId, candidateIdsForEmail);
 
     // 7) Update DB for each processed candidate with the scheduleLink (instead of uuid)
     for (const candidateJob of candidatesToProcess) {
@@ -317,6 +316,9 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
         });
       }
     }
+
+    await sendEmailViaService(jobId, userId, candidateIdsForEmail);
+
   } catch (emailError) {
     console.error('Email service failed:', emailError);
     throw new Error(
