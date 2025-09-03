@@ -263,13 +263,15 @@ model Job {
   projectId          String         @map("project_id")
   isActive           Boolean        @default(true) @map("is_active")
   isTestRequired     Boolean        @default(true) @map("is_test_required")
-  keyResp            String[]?      @map("key_resp")
+  keyResp            String[]       @map("key_resp")
+  openPositions      Int?           @default(1) @map("open_positions")
   employmentTypeId   String?        @map("employment_type_id")
   workingConditionId String?        @map("working_condition_id")
   currentStatusId    String?        @map("current_status_id")
   seniorityLevelId   String?        @map("seniority_level_id")
   departmentId       String?        @map("department_id")
   domainId           String?        @map("domain_id")
+  benefitsPerksId    String?        @map("benefits_perks_id")
   
   // Relations
   candidateJobs CandidateJob[]
@@ -288,6 +290,7 @@ model Job {
   seniorityLevel   SeniorityLevel?   @relation(fields: [seniorityLevelId], references: [id])
   department       Department?       @relation(fields: [departmentId], references: [id])
   domain           Domain?           @relation(fields: [domainId], references: [id])
+  benefitsPerks    BenefitsPerks?    @relation(fields: [benefitsPerksId], references: [id])
   
   createdAt        DateTime          @default(now()) @map("created_at")
   updatedAt        DateTime          @updatedAt @map("updated_at")
@@ -525,6 +528,7 @@ model SeniorityLevel {
 model Department {
   id        String     @id @default(uuid())
   name      String     @unique
+  description String?
   jobs      Job[]
   isActive  Boolean    @default(true) @map("is_active")
   createdAt DateTime   @default(now()) @map("created_at")
@@ -536,12 +540,25 @@ model Department {
 model Domain {
   id        String     @id @default(uuid())
   name      String     @unique
+  description String?
   jobs      Job[]
   isActive  Boolean    @default(true) @map("is_active")
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
 
   @@map("domains")
+}
+
+model BenefitsPerks {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  description String?
+  jobs      Job[]
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  @@map("benefits_perks")
 }
 
 enum JobStatusValue {
