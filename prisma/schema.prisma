@@ -263,10 +263,13 @@ model Job {
   projectId          String         @map("project_id")
   isActive           Boolean        @default(true) @map("is_active")
   isTestRequired     Boolean        @default(true) @map("is_test_required")
+  keyResp            String[]?      @map("key_resp")
   employmentTypeId   String?        @map("employment_type_id")
   workingConditionId String?        @map("working_condition_id")
   currentStatusId    String?        @map("current_status_id")
   seniorityLevelId   String?        @map("seniority_level_id")
+  departmentId       String?        @map("department_id")
+  domainId           String?        @map("domain_id")
   
   // Relations
   candidateJobs CandidateJob[]
@@ -283,6 +286,8 @@ model Job {
   employmentType   EmploymentType?   @relation(fields: [employmentTypeId], references: [id])
   workingCondition WorkingCondition? @relation(fields: [workingConditionId], references: [id])
   seniorityLevel   SeniorityLevel?   @relation(fields: [seniorityLevelId], references: [id])
+  department       Department?       @relation(fields: [departmentId], references: [id])
+  domain           Domain?           @relation(fields: [domainId], references: [id])
   
   createdAt        DateTime          @default(now()) @map("created_at")
   updatedAt        DateTime          @updatedAt @map("updated_at")
@@ -515,6 +520,28 @@ model SeniorityLevel {
   updatedAt DateTime   @updatedAt @map("updated_at")
 
   @@map("seniority_levels")
+}
+
+model Department {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  jobs      Job[]
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  @@map("departments")
+}
+
+model Domain {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  jobs      Job[]
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  @@map("domains")
 }
 
 enum JobStatusValue {
