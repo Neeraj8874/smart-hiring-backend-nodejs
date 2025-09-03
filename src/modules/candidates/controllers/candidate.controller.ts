@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { prisma } from '../../../config/db';
 import { successResponse, errorResponse } from '../../../utils/response';
+import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { Parser } from 'json2csv';
 
 export const getAllCandidates = async (req: Request, res: Response) => {
@@ -1371,5 +1372,336 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Error fetching candidates:', error);
     errorResponse(res, error, 'Failed to fetch candidates');
+  }
+};
+
+// Fetch All Candidates by Job ID
+export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => {
+  try {
+    const { jobId } = req.params;
+    const {
+      page = '1',
+      limit = '10',
+      search = '',
+      status,
+      sortBy = 'createdAt',
+      order = 'desc',
+      testPassed,
+      hasResume,
+      hasTestReport,
+      appliedAfter,
+      appliedBefore,
+      testCompletedAfter,
+      testCompletedBefore,
+      testSentAfter,
+      testSentBefore,
+    } = req.query;
+
+    // Validate jobId
+    if (!jobId) {
+      errorResponse(res, {}, {}, 'Job ID is required', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    // Check if job exists
+    const job = await prisma.job.findUnique({
+      where: { id: jobId, isActive: true },
+      include: {
+        jobRole: true,
+        jobType: true,
+        country: true,
+        project: true,
+        employmentType: true,
+        workingCondition: true,
+        currentStatus: true,
+      }
+    });
+
+    if (!job) {
+      errorResponse(res, {}, {}, 'Job not found or inactive', HTTP_STATUS.NOT_FOUND);
+      return;
+    }
+
+    const pageNumber = parseInt(page as string, 10);
+    const pageSize = parseInt(limit as string, 10);
+    const skip = (pageNumber - 1) * pageSize;
+
+    // Build where clause for candidate jobs
+    const whereClause: any = {
+      jobId: jobId,
+      isActive: true,
+      deletedAt: null,
+      candidate: {
+        isActive: true,
+        deletedAt: null,
+      },
+    };
+
+    // Search functionality
+    if (search && typeof search === 'string') {
+      whereClause.OR = [
+        {
+          candidate: {
+            OR: [
+              { firstName: { contains: search, mode: 'insensitive' } },
+              { lastName: { contains: search, mode: 'insensitive' } },
+              { email: { contains: search, mode: 'insensitive' } },
+              { phone: { contains: search, mode: 'insensitive' } },
+            ],
+          },
+        },
+        { status: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    // Status filter
+    if (status && typeof status === 'string') {
+      whereClause.status = status;
+    }
+
+    // Date range filters
+    if (appliedAfter || appliedBefore) {
+      whereClause.createdAt = {};
+      if (appliedAfter) whereClause.createdAt.gte = new Date(appliedAfter as string);
+      if (appliedBefore) whereClause.createdAt.lte = new Date(appliedBefore as string);
+    }
+
+    if (testSentAfter || testSentBefore) {
+      whereClause.testSentAt = {};
+      if (testSentAfter) whereClause.testSentAt.gte = new Date(testSentAfter as string);
+      if (testSentBefore) whereClause.testSentAt.lte = new Date(testSentBefore as string);
+    }
+
+    if (testCompletedAfter || testCompletedBefore) {
+      whereClause.testCompletedAt = {};
+      if (testCompletedAfter) whereClause.testCompletedAt.gte = new Date(testCompletedAfter as string);
+      if (testCompletedBefore) whereClause.testCompletedAt.lte = new Date(testCompletedBefore as string);
+    }
+
+    // Sorting
+    let orderBy: any = {};
+    const direction = (order as string).toLowerCase() === 'asc' ? 'asc' : 'desc';
+
+    switch (sortBy) {
+      case 'createdAt':
+      case 'updatedAt':
+      case 'status':
+      case 'testSentAt':
+      case 'testCompletedAt':
+        orderBy[sortBy as string] = direction;
+        break;
+      case 'candidateName':
+        orderBy.candidate = { firstName: direction };
+        break;
+      case 'candidateEmail':
+        orderBy.candidate = { email: direction };
+        break;
+      default:
+        orderBy.createdAt = 'desc';
+    }
+
+    // Fetch candidate jobs with pagination
+    const [candidateJobs, total] = await Promise.all([
+      prisma.candidateJob.findMany({
+        where: whereClause,
+        skip,
+        take: pageSize,
+        orderBy,
+        include: {
+          candidate: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+              phone: true,
+              isActive: true,
+              createdAt: true,
+              updatedAt: true,
+            }
+          },
+          resumes: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              resumeUrl: true,
+              uploadedAt: true,
+              parsedData: true,
+            },
+            orderBy: { uploadedAt: 'desc' }
+          },
+          testReports: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              score: true,
+              passed: true,
+              reportData: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' }
+          },
+        }
+      }),
+      prisma.candidateJob.count({ where: whereClause })
+    ]);
+
+    // Process candidates with computed fields
+    const candidates = candidateJobs.map(candidateJob => {
+      const latestResume = candidateJob.resumes[0];
+      const latestTestReport = candidateJob.testReports[0];
+
+      return {
+        id: candidateJob.id,
+        candidateId: candidateJob.candidate.id,
+        firstName: candidateJob.candidate.firstName,
+        lastName: candidateJob.candidate.lastName,
+        email: candidateJob.candidate.email,
+        phone: candidateJob.candidate.phone,
+        status: candidateJob.status,
+        testLink: candidateJob.testLink,
+        testSentAt: candidateJob.testSentAt,
+        testCompletedAt: candidateJob.testCompletedAt,
+        appliedAt: candidateJob.createdAt,
+        updatedAt: candidateJob.updatedAt,
+
+        // Job information
+        job: {
+          id: job.id,
+          jobId: (job as any).jobId,
+          description: job.description,
+          jobSummary: job.jobSummary,
+          isTestRequired: job.isTestRequired,
+          jobRole: job.jobRole,
+          jobType: job.jobType,
+          country: job.country,
+          project: job.project,
+          employmentType: job.employmentType,
+          workingCondition: job.workingCondition,
+          currentStatus: job.currentStatus,
+        },
+
+        // Resume information
+        resumes: candidateJob.resumes,
+        latestResume: latestResume ? {
+          id: latestResume.id,
+          resumeUrl: latestResume.resumeUrl,
+          uploadedAt: latestResume.uploadedAt,
+          parsedData: latestResume.parsedData,
+        } : null,
+
+        // Test information
+        testReports: candidateJob.testReports,
+        latestTestReport: latestTestReport ? {
+          id: latestTestReport.id,
+          score: latestTestReport.score,
+          passed: latestTestReport.passed,
+          reportData: latestTestReport.reportData,
+          createdAt: latestTestReport.createdAt,
+        } : null,
+
+        // Computed fields
+        latestTestScore: latestTestReport?.score ?? null,
+        latestTestPassed: latestTestReport?.passed ?? null,
+        hasResume: candidateJob.resumes.length > 0,
+        hasTestReport: candidateJob.testReports.length > 0,
+        latestResumeDate: latestResume?.uploadedAt ?? null,
+        daysSinceApplied: Math.floor((Date.now() - new Date(candidateJob.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
+
+        // Test status
+        testStatus: candidateJob.testSentAt && candidateJob.testCompletedAt ? 'completed' :
+          candidateJob.testSentAt ? 'sent' :
+            job.isTestRequired ? 'pending' : 'not_required',
+      };
+    });
+
+    // Apply additional filters
+    let filteredCandidates = candidates;
+
+    if (testPassed !== undefined) {
+      filteredCandidates = filteredCandidates.filter(c => 
+        testPassed === 'true' ? c.latestTestPassed === true : c.latestTestPassed === false
+      );
+    }
+
+    if (hasResume !== undefined) {
+      filteredCandidates = filteredCandidates.filter(c => 
+        hasResume === 'true' ? c.hasResume : !c.hasResume
+      );
+    }
+
+    if (hasTestReport !== undefined) {
+      filteredCandidates = filteredCandidates.filter(c => 
+        hasTestReport === 'true' ? c.hasTestReport : !c.hasTestReport
+      );
+    }
+
+    // Recalculate total after filtering
+    const filteredTotal = filteredCandidates.length;
+
+    successResponse(res, {
+      job: {
+        id: job.id,
+        jobId: (job as any).jobId,
+        description: job.description,
+        jobSummary: job.jobSummary,
+        isTestRequired: job.isTestRequired,
+        jobRole: job.jobRole,
+        jobType: job.jobType,
+        country: job.country,
+        project: job.project,
+        employmentType: job.employmentType,
+        workingCondition: job.workingCondition,
+        currentStatus: job.currentStatus,
+      },
+      pagination: {
+        page: pageNumber,
+        limit: pageSize,
+        totalPages: Math.ceil(filteredTotal / pageSize),
+        totalItems: filteredTotal,
+        hasNextPage: pageNumber < Math.ceil(filteredTotal / pageSize),
+        hasPrevPage: pageNumber > 1,
+      },
+      appliedFilters: {
+        search: search || '',
+        status: status || '',
+        testPassed,
+        hasResume,
+        hasTestReport,
+        dateRanges: {
+          applied: {
+            after: appliedAfter || null,
+            before: appliedBefore || null,
+          },
+          testCompleted: {
+            after: testCompletedAfter || null,
+            before: testCompletedBefore || null,
+          },
+          testSent: {
+            after: testSentAfter || null,
+            before: testSentBefore || null,
+          },
+        },
+      },
+      sorting: {
+        sortBy: sortBy as string,
+        order: order as string,
+      },
+      candidates: filteredCandidates,
+      summary: {
+        totalCandidates: filteredTotal,
+        candidatesWithResumes: filteredCandidates.filter(c => c.hasResume).length,
+        candidatesWithTestReports: filteredCandidates.filter(c => c.hasTestReport).length,
+        candidatesWithPassedTests: filteredCandidates.filter(c => c.latestTestPassed === true).length,
+        candidatesByStatus: filteredCandidates.reduce((acc, c) => {
+          acc[c.status] = (acc[c.status] || 0) + 1;
+          return acc;
+        }, {} as Record<string, number>),
+      }
+    }, {}, 'Candidates fetched successfully for job');
+
+  } catch (error) {
+    console.error('Error fetching candidates by job ID:', error);
+    errorResponse(res, {}, error, 'Failed to fetch candidates for job', HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 };

@@ -1770,17 +1770,333 @@ export const getAnalytics = async (req: Request, res: Response) => {
         })
     };
 
-    return successResponse(
+     successResponse(
       res,
       responseData,
       {},
       'Analytics fetched successfully',
       200
     );
+    return
 
   } catch (error) {
     console.error('Error fetching analytics:', error);
-    return errorResponse(res, {}, error, 'Failed to fetch analytics', 500);
+     errorResponse(res, {}, error, 'Failed to fetch analytics', 500);
+     return
+  }
+};
+
+// Enhanced API: Create Job and Generate JD
+export const createJobWithJD = async (req: Request, res: Response) => {
+  try {
+    const { 
+      jobRoleId, 
+      jobTypeId, 
+      projectId, 
+      countryId, 
+      isTestRequired = true,
+      description,
+      descriptionUrl,
+      jobSummary,
+      employmentTypeId,
+      workingConditionId,
+      skills,
+      jobDetails,
+      generateJD = true, // New parameter to control JD generation
+      jdTemplate = 'basic' // Template type for JD generation
+    } = req.body;
+
+    // Validate mandatory fields
+    if (!jobRoleId || !jobTypeId || !projectId || !countryId) {
+      errorResponse(res, {}, {}, 'Missing Required Fields: jobRoleId, jobTypeId, projectId, countryId are mandatory', HTTP_STATUS.BAD_REQUEST)
+      return;
+    }
+
+    const userId = req.user?.id
+
+    if (!userId) {
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
+      return;
+    }
+
+    // Validate mandatory foreign keys exist
+    const [jobRole, jobType, project, country] = await Promise.all([
+      prisma.jobRole.findUnique({ where: { id: jobRoleId } }),
+      prisma.jobType.findUnique({ where: { id: jobTypeId } }),
+      prisma.project.findUnique({ where: { id: projectId } }),
+      prisma.country.findUnique({ where: { id: countryId } }),
+    ]);
+
+    if (!jobRole) {
+      errorResponse(res, {}, {}, 'Invalid jobRoleId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+    if (!jobType) {
+      errorResponse(res, {}, {}, 'Invalid jobTypeId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    } 
+    if (!project) {
+      errorResponse(res, {}, {}, 'Invalid projectId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    } 
+    if (!country) {
+      errorResponse(res, {}, {}, 'Invalid countryId', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    // Validate optional foreign keys if provided
+    if (employmentTypeId) {
+      const employmentType = await prisma.employmentType.findUnique({
+        where: { id: employmentTypeId }
+      });
+      if (!employmentType) {
+        errorResponse(res, {}, {}, 'Invalid employmentTypeId', HTTP_STATUS.BAD_REQUEST);
+        return;
+      }
+    }
+
+    if (workingConditionId) {
+      const workingCondition = await prisma.workingCondition.findUnique({
+        where: { id: workingConditionId }
+      });
+      if (!workingCondition) {
+        errorResponse(res, {}, {}, 'Invalid workingConditionId', HTTP_STATUS.BAD_REQUEST);
+        return;
+      }
+    }
+
+    // Validate skills if provided
+    if (Array.isArray(skills)) {
+      for (const skill of skills) {
+        const { skillId, skillLevelId, type } = skill;
+    
+        if (!skillId || !skillLevelId || !type) {
+          errorResponse(res, {}, {}, 'Each skill must have skillId, skillLevelId, and type', HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+    
+        // Validate skillId exists
+        const skillExists = await prisma.skill.findUnique({ where: { id: skillId } });
+        if (!skillExists) {
+          errorResponse(res, {}, {}, `Skill with id ${skillId} does not exist`, HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+    
+        // Validate skillLevelId exists
+        const levelExists = await prisma.skillLevel.findUnique({ where: { id: skillLevelId } });
+        if (!levelExists) {
+          errorResponse(res, {}, {}, `SkillLevel with id ${skillLevelId} does not exist`, HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+    
+        // Validate type is valid SkillType enum
+        if (!['PRIMARY', 'SECONDARY'].includes(type)) {
+          errorResponse(res, {}, {}, `Invalid skill type: ${type}`, HTTP_STATUS.BAD_REQUEST);
+          return;
+        }
+      }
+    }
+
+    // Validate jobDetails if provided
+    if (jobDetails) {
+      const { minQualificationIds = [] } = jobDetails;
+      
+      if (Array.isArray(minQualificationIds)) {
+        for (const qualificationId of minQualificationIds) {
+          const qualification = await prisma.qualification.findUnique({
+            where: { id: qualificationId }
+          });
+          if (!qualification) {
+            errorResponse(res, {}, {}, `Qualification with id ${qualificationId} does not exist`, HTTP_STATUS.BAD_REQUEST);
+            return;
+          }
+        }
+      }
+    }
+
+    // Step 1: Generate next job ID
+    const nextJobId = await generateNextJobId();
+
+    // Step 2: Create the job with all provided data
+    const jobData: any = {
+      jobId: nextJobId,
+      jobRoleId,
+      jobTypeId,
+      projectId,
+      countryId,
+      isTestRequired: typeof isTestRequired === 'boolean' ? isTestRequired : true,
+      isActive: true,
+    };
+
+    // Add optional fields if provided
+    if (description !== undefined) jobData.description = description;
+    if (descriptionUrl !== undefined) jobData.descriptionUrl = descriptionUrl;
+    if (jobSummary !== undefined) jobData.jobSummary = jobSummary;
+    if (employmentTypeId !== undefined) jobData.employmentTypeId = employmentTypeId;
+    if (workingConditionId !== undefined) jobData.workingConditionId = workingConditionId;
+
+    const job = await prisma.job.create({
+      data: jobData,
+    });
+
+    // Step 3: Create JobStatus entry with "DRAFT"
+    const jobStatus = await prisma.jobStatus.create({
+      data: {
+        status: JobStatusValue.DRAFT,
+        jobId: job.id,
+        createdById: userId,
+        updatedById: userId,
+        isActive: true,
+      },
+    });
+
+    // Step 4: Update job with currentStatusId
+    const updatedJob = await prisma.job.update({
+      where: { id: job.id },
+      data: {
+        currentStatusId: jobStatus.id,
+      },
+    });
+
+    // Step 5: Create jobSkills if provided
+    if (Array.isArray(skills) && skills.length > 0) {
+      const skillsData = skills.map((skill: any) => ({
+        jobId: job.id,
+        skillId: skill.skillId,
+        skillLevelId: skill.skillLevelId,
+        type: skill.type,
+      }));
+      
+      await prisma.jobSkill.createMany({ data: skillsData });
+    }
+
+    // Step 6: Create jobDetails if provided
+    if (jobDetails) {
+      const { minSalary, maxSalary, workingConditionNote, minQualificationIds = [] } = jobDetails;
+      
+      const jobDetailData: any = {
+        jobId: job.id,
+        isActive: true,
+      };
+
+      if (minSalary !== undefined) jobDetailData.minSalary = minSalary;
+      if (maxSalary !== undefined) jobDetailData.maxSalary = maxSalary;
+      if (workingConditionNote !== undefined) jobDetailData.workingConditionNote = workingConditionNote;
+
+      const jobDetail = await prisma.jobDetail.create({
+        data: jobDetailData,
+      });
+
+      // Create qualifications mapping if provided
+      if (minQualificationIds.length > 0) {
+        const qualificationsData = minQualificationIds.map((qualificationId: string) => ({
+          jobDetailId: jobDetail.id,
+          qualificationId,
+        }));
+        
+        await prisma.jobDetailQualification.createMany({ data: qualificationsData });
+      }
+    }
+
+    // Step 7: Generate JD if requested
+    let jdUrl = null;
+    if (generateJD) {
+      try {
+        // Import required services dynamically to avoid circular dependencies
+        const { generatePdfFromTemplate } = await import('../../../services/pdfGeneratorService');
+        const { uploadToS3 } = await import('../../../services/S3UploadService');
+        const path = await import('path');
+
+        // Generate the PDF from HTML template
+        const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-basic.html');
+        const pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, job.id);
+
+        // Upload the PDF to S3
+        const year = new Date().getFullYear();
+        const fileName = `Vrize-JD-${jobRole.name.replace(/\s+/g, '-')}-${nextJobId}.pdf`;
+        const { url } = await uploadToS3({
+          buffer: pdfBuffer,
+          keyPrefix: `job-descriptions/${year}/${job.id}/`,
+          fileName,
+        });
+
+        jdUrl = url;
+
+        // Update job with JD URL
+        await prisma.job.update({
+          where: { id: job.id },
+          data: {
+            descriptionUrl: url,
+          },
+        });
+
+        // Create new JobStatus record for OPEN status
+        const openStatus = await prisma.jobStatus.create({
+          data: {
+            status: JobStatusValue.OPEN,
+            isActive: true,
+            jobId: job.id,
+            createdById: userId,
+            updatedById: userId,
+          },
+        });
+
+        // Update job with OPEN status
+        if (openStatus) {
+          await prisma.job.update({
+            where: { id: job.id },
+            data: {
+              currentStatusId: openStatus.id,
+            },
+          });
+        }
+
+      } catch (jdError) {
+        console.error('JD generation error:', jdError);
+        // Continue with job creation even if JD generation fails
+        // The job will remain in DRAFT status
+      }
+    }
+
+    // Step 8: Fetch complete job with all relations
+    const completeJob = await prisma.job.findUnique({
+      where: { id: job.id },
+      include: {
+        jobRole: true,
+        country: true,
+        jobType: true,
+        project: true,
+        employmentType: true,
+        workingCondition: true,
+        currentStatus: true,
+        jobSkills: {
+          include: { 
+            skill: true, 
+            skillLevel: true 
+          }
+        },
+        jobDetails: {
+          include: {
+            jobDetailQualifications: {
+              include: {
+                qualification: true
+              }
+            }
+          }
+        }
+      },
+    });
+
+    successResponse(res, {
+      job: completeJob,
+      jdGenerated: generateJD,
+      jdUrl: jdUrl,
+      message: generateJD && jdUrl ? 'Job created and JD generated successfully' : 'Job created successfully (JD generation skipped)'
+    }, {}, 'Job created successfully', HTTP_STATUS.CREATED);
+
+  } catch (error) {
+    console.error(error)
+    errorResponse(res, {}, error, 'Failed to create job', HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 };
 
