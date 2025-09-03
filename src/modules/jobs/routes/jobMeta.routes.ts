@@ -10,6 +10,10 @@ import {
   skillController,
   qualificationController,
   streamController,
+  benefitsPerksController,
+  domainController,
+  departmentController,
+  seniorityLevelController,
 } from '../controllers/jobMeta.controller';
 import { verifyToken } from '../../../middleware/authMiddleware';
 
@@ -43,5 +47,9 @@ defineRoutes('skill-levels', skillLevelController);
 defineRoutes('skills', skillController);
 defineRoutes('qualifications', qualificationController);
 defineRoutes('streams', streamController);
+defineRoutes('benefits-perks', benefitsPerksController);
+defineRoutes('domains', domainController);
+defineRoutes('departments', departmentController);
+defineRoutes('seniority-levels', seniorityLevelController);
 
 export default router;
