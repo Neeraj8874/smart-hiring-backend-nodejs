@@ -270,7 +270,7 @@ export const createJob = async (req: Request, res: Response) => {
 
     // Step 5: Create jobDetails if provided
     if (jobDetails) {
-      const { minSalary, maxSalary, workingConditionNote, minQualificationIds = [] } = jobDetails;
+      const { minSalary, maxSalary, workingConditionNote, minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
       
       const jobDetailData: any = {
         jobId: job.id,
@@ -293,6 +293,29 @@ export const createJob = async (req: Request, res: Response) => {
         }));
         
         await prisma.jobDetailQualification.createMany({ data: qualificationsData });
+      }
+
+      // Handle benefits perks - store as array in jobDetails for now
+      // Note: This requires schema update to support multiple benefits
+      if (benefitsPerksIds && benefitsPerksIds.length > 0) {
+        // Validate all benefitsPerksIds exist
+        for (const benefitsPerksId of benefitsPerksIds) {
+          const benefitsPerks = await prisma.benefitsPerks.findUnique({
+            where: { id: benefitsPerksId }
+          });
+          if (!benefitsPerks) {
+            throw new Error(`BenefitsPerks with id ${benefitsPerksId} does not exist`);
+          }
+        }
+        
+        // For now, we'll store the first benefitsPerksId in the job table
+        // TODO: Update schema to support multiple benefits through a junction table
+        if (benefitsPerksIds.length > 0) {
+          await prisma.job.update({
+            where: { id: job.id },
+            data: { benefitsPerksId: benefitsPerksIds[0] }
+          });
+        }
       }
     }
 
@@ -1629,6 +1652,7 @@ export const updateJob = async (req: Request, res: Response) => {
         maxSalary,
         workingConditionNote,
         minQualificationIds = [],
+        benefitsPerksIds = [],
       } = jobDetails;
     
       // Check if JobDetail exists
@@ -1679,6 +1703,29 @@ export const updateJob = async (req: Request, res: Response) => {
             },
           },
         });
+      }
+
+      // Handle benefits perks - store as array in jobDetails for now
+      // Note: This requires schema update to support multiple benefits
+      if (benefitsPerksIds && benefitsPerksIds.length > 0) {
+        // Validate all benefitsPerksIds exist
+        for (const benefitsPerksId of benefitsPerksIds) {
+          const benefitsPerks = await prisma.benefitsPerks.findUnique({
+            where: { id: benefitsPerksId }
+          });
+          if (!benefitsPerks) {
+            throw new Error(`BenefitsPerks with id ${benefitsPerksId} does not exist`);
+          }
+        }
+        
+        // For now, we'll store the first benefitsPerksId in the job table
+        // TODO: Update schema to support multiple benefits through a junction table
+        if (benefitsPerksIds.length > 0) {
+          await prisma.job.update({
+            where: { id: job.id },
+            data: { benefitsPerksId: benefitsPerksIds[0] }
+          });
+        }
       }
     }
 
@@ -2201,7 +2248,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
 
     // Step 6: Create jobDetails if provided
     if (jobDetails) {
-      const { minSalary, maxSalary, workingConditionNote, minQualificationIds = [] } = jobDetails;
+      const { minSalary, maxSalary, workingConditionNote, minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
       
       const jobDetailData: any = {
         jobId: job.id,
@@ -2224,6 +2271,29 @@ export const createJobWithJD = async (req: Request, res: Response) => {
         }));
         
         await prisma.jobDetailQualification.createMany({ data: qualificationsData });
+      }
+
+      // Handle benefits perks - store as array in jobDetails for now
+      // Note: This requires schema update to support multiple benefits
+      if (benefitsPerksIds && benefitsPerksIds.length > 0) {
+        // Validate all benefitsPerksIds exist
+        for (const benefitsPerksId of benefitsPerksIds) {
+          const benefitsPerks = await prisma.benefitsPerks.findUnique({
+            where: { id: benefitsPerksId }
+          });
+          if (!benefitsPerks) {
+            throw new Error(`BenefitsPerks with id ${benefitsPerksId} does not exist`);
+          }
+        }
+        
+        // For now, we'll store the first benefitsPerksId in the job table
+        // TODO: Update schema to support multiple benefits through a junction table
+        if (benefitsPerksIds.length > 0) {
+          await prisma.job.update({
+            where: { id: job.id },
+            data: { benefitsPerksId: benefitsPerksIds[0] }
+          });
+        }
       }
     }
 
