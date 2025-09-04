@@ -182,42 +182,44 @@ model AuditLog {
 // ============= CANDIDATE MODELS =============
 
 model Candidate {
-  id             String         @id @default(uuid())
-  firstName      String         @map("first_name")
-  lastName       String         @map("last_name")
-  email          String         @unique
-  phone          String?
-  candidateJobs  CandidateJob[]
-  isActive       Boolean        @default(true) @map("is_active")
-  createdAt      DateTime       @default(now()) @map("created_at")
-  updatedAt      DateTime       @updatedAt @map("updated_at")
-  deletedAt      DateTime?      @map("deleted_at")
+  id            String         @id @default(uuid())
+  firstName     String         @map("first_name")
+  lastName      String         @map("last_name")
+  email         String         @unique
+  phone         String?
+  candidateJobs CandidateJob[]
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  deletedAt     DateTime?      @map("deleted_at")
 
   @@index([email])
   @@map("candidates")
 }
 
 model CandidateJob {
-  id              String                @id @default(uuid())
-  candidate       Candidate             @relation(fields: [candidateId], references: [id], onDelete: Cascade)
-  candidateId     String                @map("candidate_id")
-  job             Job                   @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  jobId           String                @map("job_id")
-  status          String                @default("Applied")
-  testLink        String?               @map("test_link")
-  testSentAt      DateTime?             @map("test_sent_at")
-  testCompletedAt DateTime?             @map("test_completed_at")
-  resumes         CandidateResume[]
-  testReports     CandidateTestReport[]
-  offerLetters OfferLetter[]
-  isActive        Boolean               @default(true) @map("is_active")
-  createdAt       DateTime              @default(now()) @map("created_at")
-  updatedAt       DateTime              @updatedAt @map("updated_at")
-  deletedAt       DateTime?             @map("deleted_at")
+  id                String                @id @default(uuid())
+  candidate         Candidate             @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  candidateId       String                @map("candidate_id")
+  job               Job                   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  jobId             String                @map("job_id")
+  status            String                @default("Applied")
+  testLink          String?               @map("test_link")
+  testSentAt        DateTime?             @map("test_sent_at")
+  testCompletedAt   DateTime?             @map("test_completed_at")
+  scheduleAccessKey String?               @map("schedule_access_key")
+  resumes           CandidateResume[]
+  testReports       CandidateTestReport[]
+  offerLetters      OfferLetter[]
+  isActive          Boolean               @default(true) @map("is_active")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+  deletedAt         DateTime?             @map("deleted_at")
 
   @@index([candidateId])
   @@index([jobId])
   @@index([status])
+  @@index([scheduleAccessKey], map: "idx_candidate_jobs_schedule_access_key")
   @@map("candidate_jobs")
 }
 
@@ -225,12 +227,13 @@ model OfferLetter {
   id             String       @id @default(uuid())
   candidateJob   CandidateJob @relation(fields: [candidateJobId], references: [id], onDelete: Cascade)
   candidateJobId String       @map("candidate_job_id")
-  offerLetterUrl        String       @map("file_url")
+  offerLetterUrl String       @map("file_url")
   createdAt      DateTime     @default(now()) @map("created_at")
- 
+
   @@index([candidateJobId])
   @@map("offer_letters")
 }
+
 model CandidateResume {
   id             String       @id @default(uuid())
   candidateJob   CandidateJob @relation(fields: [candidateJobId], references: [id], onDelete: Cascade)
@@ -262,27 +265,27 @@ model CandidateTestReport {
 // ============= JOB MODELS =============
 
 model Job {
-  id                 String  @id @default(uuid())
-  jobId              String  @unique @map("job_id") // Auto-generated SH0001, SH0002, etc.
+  id                 String   @id @default(uuid())
+  jobId              String   @unique @map("job_id") // Auto-generated SH0001, SH0002, etc.
   description        String?
-  descriptionUrl     String?        @map("description_url")
-  jobSummary         String?        @map("job_summary")
-  jobRoleId          String         @map("job_role_id")
-  countryId          String         @map("country_id")
-  jobTypeId          String         @map("job_type_id")
-  projectId          String         @map("project_id")
-  isActive           Boolean        @default(true) @map("is_active")
-  isTestRequired     Boolean        @default(true) @map("is_test_required")
-  keyResp            String[]       @map("key_resp")
-  openPositions      Int?           @default(1) @map("open_positions")
-  employmentTypeId   String?        @map("employment_type_id")
-  workingConditionId String?        @map("working_condition_id")
-  currentStatusId    String?        @map("current_status_id")
-  seniorityLevelId   String?        @map("seniority_level_id")
-  departmentId       String?        @map("department_id")
-  domainId           String?        @map("domain_id")
-  benefitsPerksId    String?        @map("benefits_perks_id")
-  
+  descriptionUrl     String?  @map("description_url")
+  jobSummary         String?  @map("job_summary")
+  jobRoleId          String   @map("job_role_id")
+  countryId          String   @map("country_id")
+  jobTypeId          String   @map("job_type_id")
+  projectId          String   @map("project_id")
+  isActive           Boolean  @default(true) @map("is_active")
+  isTestRequired     Boolean  @default(true) @map("is_test_required")
+  keyResp            String[] @map("key_resp")
+  openPositions      Int?     @default(1) @map("open_positions")
+  employmentTypeId   String?  @map("employment_type_id")
+  workingConditionId String?  @map("working_condition_id")
+  currentStatusId    String?  @map("current_status_id")
+  seniorityLevelId   String?  @map("seniority_level_id")
+  departmentId       String?  @map("department_id")
+  domainId           String?  @map("domain_id")
+  benefitsPerksId    String?  @map("benefits_perks_id")
+
   // Relations
   candidateJobs CandidateJob[]
   jobSkills     JobSkill[]
@@ -301,10 +304,10 @@ model Job {
   department       Department?       @relation(fields: [departmentId], references: [id])
   domain           Domain?           @relation(fields: [domainId], references: [id])
   benefitsPerks    BenefitsPerks?    @relation(fields: [benefitsPerksId], references: [id])
-  
-  createdAt        DateTime          @default(now()) @map("created_at")
-  updatedAt        DateTime          @updatedAt @map("updated_at")
-  deletedAt        DateTime?         @map("deleted_at")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
 
   @@index([jobRoleId])
   @@index([countryId])
@@ -523,51 +526,51 @@ model WorkingCondition {
 }
 
 model SeniorityLevel {
-  id        String     @id @default(uuid())
-  name      String     @unique
-  minExp    Float?     @map("min_exp")  // in years
-  maxExp    Float?     @map("max_exp")  // in years
+  id          String   @id @default(uuid())
+  name        String   @unique
+  minExp      Float?   @map("min_exp") // in years
+  maxExp      Float?   @map("max_exp") // in years
   description String?
-  jobs      Job[]
-  isActive  Boolean    @default(true) @map("is_active")
-  createdAt DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime   @updatedAt @map("updated_at")
+  jobs        Job[]
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("seniority_levels")
 }
 
 model Department {
-  id        String     @id @default(uuid())
-  name      String     @unique
+  id          String   @id @default(uuid())
+  name        String   @unique
   description String?
-  jobs      Job[]
-  isActive  Boolean    @default(true) @map("is_active")
-  createdAt DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime   @updatedAt @map("updated_at")
+  jobs        Job[]
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("departments")
 }
 
 model Domain {
-  id        String     @id @default(uuid())
-  name      String     @unique
+  id          String   @id @default(uuid())
+  name        String   @unique
   description String?
-  jobs      Job[]
-  isActive  Boolean    @default(true) @map("is_active")
-  createdAt DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime   @updatedAt @map("updated_at")
+  jobs        Job[]
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("domains")
 }
 
 model BenefitsPerks {
-  id        String     @id @default(uuid())
-  name      String     @unique
+  id          String   @id @default(uuid())
+  name        String   @unique
   description String?
-  jobs      Job[]
-  isActive  Boolean    @default(true) @map("is_active")
-  createdAt DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime   @updatedAt @map("updated_at")
+  jobs        Job[]
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("benefits_perks")
 }

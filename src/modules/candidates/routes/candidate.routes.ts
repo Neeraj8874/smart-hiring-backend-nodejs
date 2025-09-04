@@ -6,12 +6,13 @@ import { errorResponse } from '../../../utils/response';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import multer from 'multer';
 import { uploadResumes } from '../controllers/candidateResume.controller';
-import { getTestStatus, sendTestLinksToMultipleCandidates, sendTestToSelectedCandidates } from '../controllers/candidateTest.controller';
+import { getCandidateMettlResultForJob, getTestStatus, sendTestLinksToMultipleCandidates, sendTestToSelectedCandidates } from '../controllers/candidateTest.controller';
 import { uploadSignedOfferLetters } from '../controllers/candidateOfferLetter.controller';
 import { uploadSignedOfferLetter } from '../../../middleware/multerMiddleware/multerSignedOfferLetter';
 
 const router = Router();
 
+router.post("/results/by-candidate", getCandidateMettlResultForJob);
 router.get('/', verifyToken, getAllCandidates); // Paginated list
 router.post('/', verifyToken, fetchAllCandidates); 
 router.get('/job/:jobId', verifyToken, fetchAllCandidatesByJobId); // Fetch candidates by job ID
