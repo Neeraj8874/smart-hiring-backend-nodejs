@@ -597,10 +597,7 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
     )}/candidates/${encodeURIComponent(candidateEmail)}?rs=true`;
 
     const resp = await fetch(url, {
-      method: "GET",
-      headers: {
-        ...(process.env.SVC_TOKEN ? { Authorization: `Bearer ${process.env.SVC_TOKEN}` } : {}),
-      },
+      method: "GET"
     });
 
     const payload = await resp.json().catch(() => ({}));
