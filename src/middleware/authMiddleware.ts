@@ -150,7 +150,7 @@ export const isSuperAdmin = async (
 
     // Check if user has SuperAdmin role
     const hasSuperAdminRole = user.roles.some(role => 
-      role.key === 'SUPER_ADMIN' || role.name === 'SUPERADMIN'
+      role.key === 'SUPERADMIN' || role.name === 'SUPERADMIN'
     );
 
     if (!hasSuperAdminRole) {
