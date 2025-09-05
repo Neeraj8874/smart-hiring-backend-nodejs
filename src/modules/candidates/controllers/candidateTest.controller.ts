@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { v4 as uuid } from 'uuid';
 import { PrismaClient } from '@prisma/client';
+import { HTTP_STATUS } from "../../../constants/statusCodes";
+// import { HTTP_STATUS } from "./../../constants/statusCodes";
 import { errorResponse, successResponse } from '../../../utils/response';
 
 const prisma = new PrismaClient();
@@ -274,11 +276,11 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     scheduleLink?: string;
   } = await scheduleResp.json().catch(() => ({} as any));
 
-  if (!scheduleData?.scheduleLink) {
-    throw new Error('Emails Service did not return scheduleLink');
+  if (!scheduleData?.scheduleLink || !scheduleData?.scheduleAccessKey) {
+    throw new Error('Emails Service did not return scheduleLink and/or scheduleAccessKey');
   }
 
-  const scheduleLink = scheduleData.scheduleLink;
+  const { scheduleLink, scheduleAccessKey } = scheduleData;
 
   // 6) Send email via service (keep your existing flow)
   //    (If your Email Service reads links from DB, you could update testLink first and then call sendEmailViaService.
@@ -293,6 +295,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
           where: { id: candidateJob.id },
           data: {
             testLink: scheduleLink,
+            scheduleAccessKey: scheduleAccessKey,
             testSentAt: new Date(),
             status: 'Test Sent',
             updatedAt: new Date(),
@@ -304,6 +307,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
           candidateName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`,
           email: candidateJob.candidate.email,
           testLink: scheduleLink,        // <-- return the actual Mettl schedule link
+          scheduleAccessKey,
           status: 'success',
           sentAt: new Date().toISOString(),
         });
@@ -517,3 +521,116 @@ export const getTestStatus = async (req: Request, res: Response) => {
     return
   }
 };
+
+export async function getCandidateMettlResultForJob(req: Request, res: Response) {
+  try {
+    const { candidate_id, job_id } = req.body || {};
+
+    if (!candidate_id || !job_id) {
+      return errorResponse(
+        res,
+        {},
+        {},
+        "candidate_id and job_id are required",
+        HTTP_STATUS.BAD_REQUEST
+      );
+    }
+
+    // 1) Locate CandidateJob (must be active; candidate must be active)
+    const cj = await prisma.candidateJob.findFirst({
+      where: {
+        candidateId: candidate_id,
+        jobId: job_id,
+        isActive: true,
+        candidate: { isActive: true },
+      },
+      include: { candidate: true },
+    });
+
+    if (!cj) {
+      return errorResponse(
+        res,
+        {},
+        {},
+        "Active candidate application not found for the given job/candidate",
+        HTTP_STATUS.NOT_FOUND
+      );
+    }
+
+    // 2) Ensure we have a scheduleAccessKey (created earlier during schedule provisioning)
+    if (!cj.scheduleAccessKey) {
+      return errorResponse(
+        res,
+        {},
+        {},
+        "No schedule access key found for this candidate/job. Create a schedule first.",
+        HTTP_STATUS.CONFLICT
+      );
+    }
+
+    const candidateEmail = cj.candidate.email;
+    if (!candidateEmail) {
+      return errorResponse(
+        res,
+        {},
+        {},
+        "Candidate email is missing",
+        HTTP_STATUS.BAD_REQUEST
+      );
+    }
+
+    const emailSvcUrl = process.env.EMAIL_SVC_URL;
+    if (!emailSvcUrl) {
+      return errorResponse(
+        res,
+        {},
+        {},
+        "EMAIL_SVC_URL is not configured",
+        HTTP_STATUS.INTERNAL_SERVER_ERROR
+      );
+    }
+
+    // 3) Call Emails Service -> which calls Mettl client
+    //    Using rs=true to include response styles/analysis if available; toggle qr/ir as needed.
+    const url = `${emailSvcUrl}/api/mettl/schedules/${encodeURIComponent(
+      cj.scheduleAccessKey
+    )}/candidates/${encodeURIComponent(candidateEmail)}?rs=true`;
+
+    const resp = await fetch(url, {
+      method: "GET"
+    });
+
+    const payload = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const msg =
+        (payload && (payload.error || payload.message)) ||
+        `Emails Service error: HTTP ${resp.status}`;
+      return errorResponse(res, {}, {}, msg, HTTP_STATUS.BAD_GATEWAY);
+    }
+
+    // 4) Return to frontend (normalized + raw for now; remove raw later if you prefer)
+    return successResponse(
+      res,
+      {
+        candidateId: candidate_id,
+        jobId: job_id,
+        scheduleAccessKey: cj.scheduleAccessKey,
+        email: candidateEmail,
+        result: payload.normalized ?? null,
+        raw: payload.raw ?? null,
+      },
+      {},
+      "Candidate test result fetched",
+      HTTP_STATUS.OK
+    );
+  } catch (err: any) {
+    console.error("getCandidateMettlResultForJob error:", err);
+    return errorResponse(
+      res,
+      {},
+      { error: err?.message ?? String(err) },
+      "Failed to fetch candidate result",
+      HTTP_STATUS.INTERNAL_SERVER_ERROR
+    );
+  }
+}
