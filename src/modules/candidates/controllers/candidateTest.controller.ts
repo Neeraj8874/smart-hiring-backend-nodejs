@@ -162,7 +162,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
 
   const job = await prisma.job.findFirst({
     where: { id: jobId, isActive: true },
-    include: { jobRole: true, project: true, currentStatus: true },
+    include: { jobRole: true, customer: true, currentStatus: true },
   });
 
   if (!job) throw new Error('Job not found or inactive');

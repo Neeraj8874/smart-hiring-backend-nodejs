@@ -15,7 +15,7 @@ export type JobDetailsJson = {
   country: string;
   currency: string;
   currencySymbol: string;
-  project: string;
+  customer: string;
   jobType: string;
   employmentType?: string;
   workingCondition?: string;
@@ -48,7 +48,7 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
     include: {
       jobRole: true,
       country: true,
-      project: true,
+      customer: true,
       jobType: true,
       jobSkills: {
         include: {
@@ -108,7 +108,7 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
     country: job.country.name,
     currency: job.country.currency ?? '',
     currencySymbol: job.country.currencySymbol ?? '',
-    project: job.project?.name ?? '',
+    customer: job.customer?.name ?? '',
     jobType: job.jobType.name,
     employmentType: job.employmentType?.name ?? '',
     workingCondition: job.workingCondition?.name ?? '',
@@ -142,7 +142,7 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
       logo: logoData,
       jobRole: data.jobRole,
       currencySymbol: data.currencySymbol,
-      project: data.project,
+      customer: data.customer,
       country: data.country,
       jobType: data.jobType,
       employmentType: data.employmentType ?? '',

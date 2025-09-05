@@ -18,7 +18,7 @@ export const getJobPreviewById = async (req: Request, res: Response) => {
         jobRole: true,
         country: true,
         jobType: true,
-        project: true,
+        customer: true,
         employmentType: true,
         workingCondition: true,
         jobSkills: {
@@ -52,7 +52,7 @@ export const getJobPreviewById = async (req: Request, res: Response) => {
       jobRole: job.jobRole.name,
       country: job.country.name,
       jobType: job.jobType.name,
-      project: job.project.name,
+      customer: job.customer.name,
       employmentType: job.employmentType?.name ?? null,
       workingCondition: job.workingCondition?.name ?? null,
 
@@ -128,7 +128,7 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
           jobRole: true,
           country: true,
           jobType: true,
-          project: true,
+          customer: true,
           employmentType: true,
           workingCondition: true,
           jobSkills: { include: { skill: true, skillLevel: true } },
@@ -162,7 +162,7 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
           jobRole: job.jobRole.name,
           country: job.country.name,
           jobType: job.jobType.name,
-          project: job.project.name,
+          customer: job.customer.name,
           employmentType: job.employmentType?.name ?? null,
           workingCondition: job.workingCondition?.name ?? null,
   
@@ -220,7 +220,7 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
           jobRole: true,
           country: true,
           jobType: true,
-          project: true,
+          customer: true,
           employmentType: true,
           workingCondition: true,
           jobDetails: {
