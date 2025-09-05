@@ -3,13 +3,13 @@ import {
   jobRoleController,
   jobTypeController,
   countryController,
-  projectController,
+  customerController,
   employmentTypeController,
   workingConditionController,
   skillLevelController,
   skillController,
   qualificationController,
-  streamController,
+  projectController,
   benefitsPerksController,
   domainController,
   departmentController,
@@ -40,13 +40,13 @@ const defineRoutes = (base: string, controller: CRUDController) => {
 defineRoutes('job-roles', jobRoleController);
 defineRoutes('job-types', jobTypeController);
 defineRoutes('countries', countryController);
-defineRoutes('projects', projectController);
+defineRoutes('customers', customerController);
 defineRoutes('employment-types', employmentTypeController);
 defineRoutes('working-conditions', workingConditionController);
 defineRoutes('skill-levels', skillLevelController);
 defineRoutes('skills', skillController);
 defineRoutes('qualifications', qualificationController);
-defineRoutes('streams', streamController);
+defineRoutes('projects', projectController);
 defineRoutes('benefits-perks', benefitsPerksController);
 defineRoutes('domains', domainController);
 defineRoutes('departments', departmentController);

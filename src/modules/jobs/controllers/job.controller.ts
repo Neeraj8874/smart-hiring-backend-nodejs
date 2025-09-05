@@ -34,7 +34,7 @@ export const createJob = async (req: Request, res: Response) => {
   const { 
     jobRoleId, 
     jobTypeId, 
-    projectId, 
+    customerId, 
     countryId, 
     isTestRequired = true,
     description,
@@ -53,8 +53,8 @@ export const createJob = async (req: Request, res: Response) => {
   } = req.body;
 
   // Validate mandatory fields
-  if (!jobRoleId || !jobTypeId || !projectId || !countryId) {
-    errorResponse(res, {}, {}, 'Missing Required Fields: jobRoleId, jobTypeId, projectId, countryId are mandatory', HTTP_STATUS.BAD_REQUEST)
+  if (!jobRoleId || !jobTypeId || !customerId || !countryId) {
+    errorResponse(res, {}, {}, 'Missing Required Fields: jobRoleId, jobTypeId, customerId, countryId are mandatory', HTTP_STATUS.BAD_REQUEST)
     return;
   }
 
@@ -67,10 +67,10 @@ export const createJob = async (req: Request, res: Response) => {
     }
 
     // Validate mandatory foreign keys exist
-    const [jobRole, jobType, project, country] = await Promise.all([
+    const [jobRole, jobType, customer, country] = await Promise.all([
       prisma.jobRole.findUnique({ where: { id: jobRoleId } }),
       prisma.jobType.findUnique({ where: { id: jobTypeId } }),
-      prisma.project.findUnique({ where: { id: projectId } }),
+      prisma.customer.findUnique({ where: { id: customerId } }),
       prisma.country.findUnique({ where: { id: countryId } }),
     ]);
 
@@ -82,8 +82,8 @@ export const createJob = async (req: Request, res: Response) => {
       errorResponse(res, {}, {}, 'Invalid jobTypeId', HTTP_STATUS.BAD_REQUEST);
       return;
     } 
-    if (!project) {
-      errorResponse(res, {}, {}, 'Invalid projectId', HTTP_STATUS.BAD_REQUEST);
+    if (!customer) {
+      errorResponse(res, {}, {}, 'Invalid customerId', HTTP_STATUS.BAD_REQUEST);
       return;
     } 
     if (!country) {
@@ -215,7 +215,7 @@ export const createJob = async (req: Request, res: Response) => {
       jobId: nextJobId,
       jobRoleId,
       jobTypeId,
-      projectId,
+      customerId,
       countryId,
       isTestRequired: typeof isTestRequired === 'boolean' ? isTestRequired : true,
       isActive: true,
@@ -326,7 +326,7 @@ export const createJob = async (req: Request, res: Response) => {
         jobRole: true,
         country: true,
         jobType: true,
-        project: true,
+        customer: true,
         employmentType: true,
         workingCondition: true,
         currentStatus: true,
@@ -370,7 +370,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
       order = 'desc',
       jobRoleId,
       jobTypeId,
-      projectId,
+      customerId,
       countryId,
       skillId,
       skillLevelId,
@@ -399,7 +399,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
     // Optional filters
     if (jobRoleId) whereClause.jobRoleId = jobRoleId;
     if (jobTypeId) whereClause.jobTypeId = jobTypeId;
-    if (projectId) whereClause.projectId = projectId;
+    if (customerId) whereClause.customerId = customerId;
     if (countryId) whereClause.countryId = countryId;
     if (skillId || skillLevelId || skillType) {
       whereClause.jobSkills = {
@@ -465,7 +465,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
           },
         },
         {
-          project: {
+          customer: {
             name: { contains: search as string, mode: 'insensitive' },
           },
         },
@@ -517,7 +517,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
       jobRole: true,
       jobType: true,
       country: true,
-      project: true,
+      customer: true,
       workingCondition: true,
       employmentType: true,
       currentStatus: true,
@@ -669,7 +669,7 @@ interface GetJobsRequest {
     // Multi-select filters
     jobRoleIds?: string[];
     jobTypeIds?: string[];
-    projectIds?: string[];
+    customerIds?: string[];
     countryIds?: string[];
     skillIds?: string[];
     skillLevelIds?: string[];
@@ -727,7 +727,7 @@ interface GetJobsRequest {
         search,
         jobRoleIds = [],
         jobTypeIds = [],
-        projectIds = [],
+        customerIds = [],
         countryIds = [],
         skillIds = [],
         skillLevelIds = [],
@@ -813,7 +813,7 @@ interface GetJobsRequest {
               },
               // Project
               {
-                project: {
+                customer: {
                   name: { contains: searchTerm, mode: 'insensitive' },
                 },
               },
@@ -868,7 +868,7 @@ interface GetJobsRequest {
       const arrayFilters = [
         { field: 'jobRoleId', values: jobRoleIds },
         { field: 'jobTypeId', values: jobTypeIds },
-        { field: 'projectId', values: projectIds },
+        { field: 'customerId', values: customerIds },
         { field: 'countryId', values: countryIds },
         { field: 'employmentTypeId', values: employmentTypeIds },
         { field: 'workingConditionId', values: workingConditionIds },
@@ -1066,7 +1066,7 @@ interface GetJobsRequest {
       // ✅ Enhanced sorting validation
       const validSortFields = [
         'createdAt', 'updatedAt', 'description', 'jobSummary',
-        'jobRole', 'jobType', 'country', 'project', 'employmentType',
+        'jobRole', 'jobType', 'country', 'customer', 'employmentType',
         'workingCondition', 'minSalary', 'maxSalary', 'status'
       ];
   
@@ -1090,8 +1090,8 @@ interface GetJobsRequest {
         case 'country':
           orderBy = { country: { name: safeOrder } };
           break;
-        case 'project':
-          orderBy = { project: { name: safeOrder } };
+        case 'customer':
+          orderBy = { customer: { name: safeOrder } };
           break;
         case 'employmentType':
           orderBy = { employmentType: { name: safeOrder } };
@@ -1135,7 +1135,7 @@ interface GetJobsRequest {
             isActive: true,
           },
         },
-        project: {
+        customer: {
           select: {
             id: true,
             name: true,
@@ -1262,7 +1262,7 @@ interface GetJobsRequest {
         })
       ).map((j) => j.id);
   
-      const [jobs, total, jobRoles, countries, projects] = await Promise.all([
+      const [jobs, total, jobRoles, countries, customers] = await Promise.all([
         prisma.job.findMany({
           skip,
           take: pageSize,
@@ -1296,7 +1296,7 @@ interface GetJobsRequest {
           select: { id: true, name: true },
         }),
 
-        prisma.project.findMany({
+        prisma.customer.findMany({
           where: {
             jobs: { some: { id: { in: filteredJobIds } } },
           },
@@ -1336,7 +1336,7 @@ interface GetJobsRequest {
     //       jobRole: job.jobRole,
     //       jobType: job.jobType,
     //       country: job.country,
-    //       project: job.project,
+    //       customer: job.customer,
     //       employmentType: job.employmentType || null,
     //       workingCondition: job.workingCondition || null,
           
@@ -1427,7 +1427,7 @@ interface GetJobsRequest {
             search: Array.isArray(search) ? search : (search ? [search] : []),
             jobRoleIds: validArrayFilter(jobRoleIds),
             jobTypeIds: validArrayFilter(jobTypeIds),
-            projectIds: validArrayFilter(projectIds),
+            customerIds: validArrayFilter(customerIds),
             countryIds: validArrayFilter(countryIds),
             skillIds: validSkillIds,
             skillLevelIds: validSkillLevelIds,
@@ -1481,7 +1481,7 @@ interface GetJobsRequest {
           filters: {
             jobRoles,
             countries,
-            projects
+            customers
           }
         },
         {},
@@ -1518,7 +1518,7 @@ export const getJobById = async (req: Request, res: Response) => {
         jobRole: true,
         country: true,
         jobType: true,
-        project: true,
+        customer: true,
         employmentType: true,
         workingCondition: true,
         currentStatus: true,
@@ -1557,7 +1557,7 @@ export const updateJob = async (req: Request, res: Response) => {
   const {
     jobRoleId, 
     jobTypeId, 
-    projectId, 
+    customerId, 
     countryId, 
     isTestRequired,
     skills,
@@ -1621,12 +1621,12 @@ export const updateJob = async (req: Request, res: Response) => {
       }
 
       // Validate Project ID
-      if (projectId) {
-        const projectExists = await prisma.project.findUnique({
-          where: { id: projectId }
+      if (customerId) {
+        const customerExists = await prisma.customer.findUnique({
+          where: { id: customerId }
         });
-        if (!projectExists) {
-          errorResponse(res, {}, {}, 'Invalid projectId', HTTP_STATUS.BAD_REQUEST);
+        if (!customerExists) {
+          errorResponse(res, {}, {}, 'Invalid customerId', HTTP_STATUS.BAD_REQUEST);
           return;
         }
       }
@@ -1798,7 +1798,7 @@ export const updateJob = async (req: Request, res: Response) => {
     if (jobRoleId !== undefined) updateData.jobRoleId = jobRoleId;
     if (jobTypeId !== undefined) updateData.jobTypeId = jobTypeId;
     if (countryId !== undefined) updateData.countryId = countryId;
-    if (projectId !== undefined) updateData.projectId = projectId;
+    if (customerId !== undefined) updateData.customerId = customerId;
     if (isTestRequired !== undefined) updateData.isTestRequired = isTestRequired;
     if (seniorityLevelId !== undefined) updateData.seniorityLevelId = seniorityLevelId;
     if (openPositions !== undefined) updateData.openPositions = openPositions;
@@ -1859,7 +1859,7 @@ export const updateJob = async (req: Request, res: Response) => {
         jobRole: true,
         jobType: true,
         country: true,
-        project: true,
+        customer: true,
         currentStatus: true,
         seniorityLevel: true,
         department: true,
@@ -1895,7 +1895,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
         prisma.job.count({ where: { currentStatus: { status: 'DRAFT' } } }),
         prisma.job.count({ where: { currentStatus: { status: 'CLOSED' } } }),
         prisma.candidate.count(),
-        prisma.project.count({ where: { isActive: true } }),
+        prisma.customer.count({ where: { isActive: true } }),
         prisma.jobRole.count({ where: { isActive: true } }),
         prisma.jobType.count({ where: { isActive: true } }),
         prisma.country.count({ where: { isActive: true } }),
@@ -1920,7 +1920,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
     };
 
     // ---------------- JOBS DISTRIBUTION ---------------- //
-    const projectsWithJobs = await prisma.project.findMany({
+    const customersWithJobs = await prisma.customer.findMany({
       where: { isActive: true },
       select: {
         id: true,
@@ -1937,11 +1937,11 @@ export const getAnalytics = async (req: Request, res: Response) => {
     });
 
     responseData.jobsDistribution = {
-      projectJobs: projectsWithJobs
+      customerJobs: customersWithJobs
         .filter(p => p.jobs.length > 0)
-        .map(project => ({
-          projectName: project.name,
-          jobs: project.jobs.map(job => ({
+        .map(customer => ({
+          customerName: customer.name,
+          jobs: customer.jobs.map(job => ({
             jobId: job.id,
             jobRole: job.jobRole.name,
             hasTestRequired: job.isTestRequired
@@ -2068,7 +2068,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
     const { 
       jobRoleId, 
       jobTypeId, 
-      projectId, 
+      customerId, 
       countryId, 
       isTestRequired = true,
       description,
@@ -2089,8 +2089,8 @@ export const createJobWithJD = async (req: Request, res: Response) => {
     } = req.body;
 
     // Validate mandatory fields
-    if (!jobRoleId || !jobTypeId || !projectId || !countryId) {
-      errorResponse(res, {}, {}, 'Missing Required Fields: jobRoleId, jobTypeId, projectId, countryId are mandatory', HTTP_STATUS.BAD_REQUEST)
+    if (!jobRoleId || !jobTypeId || !customerId || !countryId) {
+      errorResponse(res, {}, {}, 'Missing Required Fields: jobRoleId, jobTypeId, customerId, countryId are mandatory', HTTP_STATUS.BAD_REQUEST)
       return;
     }
 
@@ -2102,10 +2102,10 @@ export const createJobWithJD = async (req: Request, res: Response) => {
     }
 
     // Validate mandatory foreign keys exist
-    const [jobRole, jobType, project, country] = await Promise.all([
+    const [jobRole, jobType, customer, country] = await Promise.all([
       prisma.jobRole.findUnique({ where: { id: jobRoleId } }),
       prisma.jobType.findUnique({ where: { id: jobTypeId } }),
-      prisma.project.findUnique({ where: { id: projectId } }),
+      prisma.customer.findUnique({ where: { id: customerId } }),
       prisma.country.findUnique({ where: { id: countryId } }),
     ]);
 
@@ -2117,8 +2117,8 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       errorResponse(res, {}, {}, 'Invalid jobTypeId', HTTP_STATUS.BAD_REQUEST);
       return;
     } 
-    if (!project) {
-      errorResponse(res, {}, {}, 'Invalid projectId', HTTP_STATUS.BAD_REQUEST);
+    if (!customer) {
+      errorResponse(res, {}, {}, 'Invalid customerId', HTTP_STATUS.BAD_REQUEST);
       return;
     } 
     if (!country) {
@@ -2251,7 +2251,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       jobId: nextJobId,
       jobRoleId,
       jobTypeId,
-      projectId,
+      customerId,
       countryId,
       isTestRequired: typeof isTestRequired === 'boolean' ? isTestRequired : true,
       isActive: true,
@@ -2423,7 +2423,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
         jobRole: true,
         country: true,
         jobType: true,
-        project: true,
+        customer: true,
         employmentType: true,
         workingCondition: true,
         currentStatus: true,

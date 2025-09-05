@@ -8,14 +8,14 @@ type CrudModelName =
   | 'jobRole' 
   | 'jobType' 
   | 'country' 
-  | 'project' 
+  | 'customer' 
   | 'employmentType' 
   | 'workingCondition' 
   | 'skillLevel' 
   | 'skill' 
   | 'qualification' 
   | 'role'
-  | 'stream'
+  | 'project'
   | 'benefitsPerks'
   | 'domain'
   | 'department'
@@ -86,7 +86,7 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           limit = '50', 
           search = '', 
           isActive = 'true',
-          projectId = ''
+          customerId = ''
         } = req.query;
 
         const pageNumber = parseInt(page as string, 10);
@@ -109,9 +109,9 @@ const createMetaHandlers = (modelName: CrudModelName) => {
           };
         }
 
-        // Special handling for Stream model - filter by projectId
-        if (modelName === 'stream' && projectId && typeof projectId === 'string') {
-          where.projectId = projectId;
+        // Special handling for Stream model - filter by customerId
+        if (modelName === 'project' && customerId && typeof customerId === 'string') {
+          where.customerId = customerId;
         }
 
         // Get data with pagination
@@ -121,10 +121,10 @@ const createMetaHandlers = (modelName: CrudModelName) => {
             skip,
             take: pageSize,
             orderBy: { createdAt: 'desc' },
-            // Include project relation for streams
-            ...(modelName === 'stream' ? {
+            // Include customer relation for projects
+            ...(modelName === 'project' ? {
               include: {
-                project: {
+                customer: {
                   select: {
                     id: true,
                     name: true
@@ -458,13 +458,13 @@ const createMetaHandlers = (modelName: CrudModelName) => {
 export const jobRoleController = createMetaHandlers('jobRole');
 export const jobTypeController = createMetaHandlers('jobType');
 export const countryController = createMetaHandlers('country');
-export const projectController = createMetaHandlers('project');
+export const customerController = createMetaHandlers('customer');
 export const employmentTypeController = createMetaHandlers('employmentType');
 export const workingConditionController = createMetaHandlers('workingCondition');
 export const skillLevelController = createMetaHandlers('skillLevel');
 export const skillController = createMetaHandlers('skill');
 export const qualificationController = createMetaHandlers('qualification');
-export const streamController = createMetaHandlers('stream');
+export const projectController = createMetaHandlers('project');
 export const benefitsPerksController = createMetaHandlers('benefitsPerks');
 export const domainController = createMetaHandlers('domain');
 export const departmentController = createMetaHandlers('department');

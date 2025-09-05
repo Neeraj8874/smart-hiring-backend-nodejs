@@ -44,7 +44,7 @@ export const bulkUploadCandidates = async (req: Request, res: Response) => {
 //         // ✅ Get Job Details for folder structure
 //       const job = await prisma.job.findUnique({
 //         where: { id: jobId },
-//         include: { country: true, project: true },
+//         include: { country: true, customer: true },
 //       });
   
 //       if (!job) { 
@@ -56,7 +56,7 @@ export const bulkUploadCandidates = async (req: Request, res: Response) => {
 //         const year = now.getFullYear().toString();
 //         const month = `${now.getMonth() + 1}`.padStart(2, '0');
 //         const country = job.country.name.replace(/\s+/g, '_');
-//         const project = job.project.name.replace(/\s+/g, '_');
+//         const customer = job.customer.name.replace(/\s+/g, '_');
 
 //       // const finalFolderPath = path.join(
 //       //   __dirname,
@@ -64,7 +64,7 @@ export const bulkUploadCandidates = async (req: Request, res: Response) => {
 //       //   year,
 //       //   month,
 //       //   country,
-//       //   project
+//       //   customer
 //       // );
 
 //         // fs.mkdirSync(finalFolderPath, { recursive: true });
@@ -80,7 +80,7 @@ export const bulkUploadCandidates = async (req: Request, res: Response) => {
 
 //         const { url } = await uploadToS3({
 //           buffer: fileBuffer,
-//           keyPrefix: `resumes/${year}/${month}/${country}/${project}/`,
+//           keyPrefix: `resumes/${year}/${month}/${country}/${customer}/`,
 //           fileName: file.originalname,
 //         });
         
@@ -196,7 +196,7 @@ export const uploadResumes = async (req: Request, res: Response) => {
       where: { id: jobId },
       include: { 
         country: true, 
-        project: true,
+        customer: true,
         jobRole: true 
       },
     });
@@ -210,7 +210,7 @@ export const uploadResumes = async (req: Request, res: Response) => {
     const year = now.getFullYear().toString();
     const month = `${now.getMonth() + 1}`.padStart(2, '0');
     const country = job.country.name.replace(/\s+/g, '_');
-    const project = job.project.name.replace(/\s+/g, '_');
+    const customer = job.customer.name.replace(/\s+/g, '_');
     const jobRole = job.jobRole.name.replace(/\s+/g, '_');
 
     const candidates: any[] = [];
@@ -224,7 +224,7 @@ export const uploadResumes = async (req: Request, res: Response) => {
         // Upload to S3
         const { url } = await uploadToS3({
           buffer: fileBuffer,
-          keyPrefix: `resumes/${year}/${month}/${country}/${project}/${jobRole}/`,
+          keyPrefix: `resumes/${year}/${month}/${country}/${customer}/${jobRole}/`,
           fileName: file.originalname,
         });
 
@@ -380,7 +380,7 @@ export const uploadResumes = async (req: Request, res: Response) => {
         id: job.id,
         role: job.jobRole.name,
         country: job.country.name,
-        project: job.project.name,
+        customer: job.customer.name,
       },
     };
 

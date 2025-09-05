@@ -12,7 +12,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       search = '',
       jobId,
       countryId,
-      projectId,
+      customerId,
       jobRoleId,
       skillIds,
       sortBy = 'createdAt',
@@ -55,7 +55,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
               { jobRole: { name: { contains: searchString, mode: 'insensitive' } } },
               { jobType: { name: { contains: searchString, mode: 'insensitive' } } },
               { country: { name: { contains: searchString, mode: 'insensitive' } } },
-              { project: { name: { contains: searchString, mode: 'insensitive' } } },
+              { customer: { name: { contains: searchString, mode: 'insensitive' } } },
             ],
           },
         },
@@ -66,7 +66,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
     if (status) candidateJobWhere.status = status as string;
 
     // 🌍 Job relation filters
-    if (countryId || projectId || skillIds || jobRoleId) {
+    if (countryId || customerId || skillIds || jobRoleId) {
       candidateJobWhere.job = {
         isActive: true,
       };
@@ -79,8 +79,8 @@ export const getAllCandidates = async (req: Request, res: Response) => {
         candidateJobWhere.job.jobRoleId = jobRoleId as string;
       }
 
-      if (projectId) {
-        candidateJobWhere.job.projectId = projectId as string;
+      if (customerId) {
+        candidateJobWhere.job.customerId = customerId as string;
       }
 
       if (skillIds) {
@@ -114,8 +114,8 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       case 'jobRole':
         orderBy = { job: { jobRole: { name: direction } } };
         break;
-      case 'project':
-        orderBy = { job: { project: { name: direction } } };
+      case 'customer':
+        orderBy = { job: { customer: { name: direction } } };
         break;
       default:
         orderBy = { createdAt: 'desc' };
@@ -150,7 +150,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
               jobRole: { select: { id: true, name: true } },
               jobType: { select: { id: true, name: true } },
               country: { select: { id: true, name: true, currency: true, currencySymbol: true } },
-              project: { select: { id: true, name: true } },
+              customer: { select: { id: true, name: true } },
               employmentType: { select: { id: true, name: true } },
               workingCondition: { select: { id: true, name: true } },
               jobSkills: {
@@ -304,7 +304,7 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
       search = '',
       jobId,
       countryId,
-      projectId,
+      customerId,
       skillIds,
       status,
     } = req.query;
@@ -336,15 +336,15 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
       candidateJobWhere.status = status as string;
     }
 
-    if (countryId || projectId || skillIds) {
+    if (countryId || customerId || skillIds) {
       candidateJobWhere.job = {};
 
       if (countryId) {
         candidateJobWhere.job.countryId = countryId as string;
       }
 
-      if (projectId) {
-        candidateJobWhere.job.projectId = projectId as string;
+      if (customerId) {
+        candidateJobWhere.job.customerId = customerId as string;
       }
 
       if (skillIds) {
@@ -397,7 +397,7 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
                 currencySymbol: true,
               },
             },
-            project: {
+            customer: {
               select: {
                 name: true,
               },
@@ -539,7 +539,7 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
         jobRole: job?.jobRole?.name ?? '',
         jobType: job?.jobType?.name ?? '',
         country: job?.country?.name ?? '',
-        project: job?.project?.name ?? '',
+        customer: job?.customer?.name ?? '',
         employmentType: job?.employmentType?.name ?? '',
         workingCondition: job?.workingCondition?.name ?? '',
         salaryRange,
@@ -590,7 +590,7 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
       { label: 'Job Role', value: 'jobRole' },
       { label: 'Job Type', value: 'jobType' },
       { label: 'Country', value: 'country' },
-      { label: 'Project', value: 'project' },
+      { label: 'Project', value: 'customer' },
       { label: 'Employment Type', value: 'employmentType' },
       { label: 'Working Condition', value: 'workingCondition' },
       { label: 'Salary Range', value: 'salaryRange' },
@@ -650,7 +650,7 @@ interface GetCandidatesRequest {
   // Multi-select filters
   jobIds?: string[];
   countryIds?: string[];
-  projectIds?: string[];
+  customerIds?: string[];
   jobRoleIds?: string[];
   jobTypeIds?: string[];
   skillIds?: string[];
@@ -703,7 +703,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
       search,
       jobIds = [],
       countryIds = [],
-      projectIds = [],
+      customerIds = [],
       jobRoleIds = [],
       jobTypeIds = [],
       skillIds = [],
@@ -787,7 +787,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
                   { jobRole: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
                   { jobType: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
                   { country: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
-                  { project: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
+                  { customer: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
                   { employmentType: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
                   { workingCondition: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
                   { description: { contains: searchTerm.trim(), mode: 'insensitive' } },
@@ -883,7 +883,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
     // 🌍 Job relation filters with proper array handling
     const hasJobFilters =
       countryIds.length > 0 ||
-      projectIds.length > 0 ||
+      customerIds.length > 0 ||
       jobRoleIds.length > 0 ||
       jobTypeIds.length > 0 ||
       skillIds.length > 0 ||
@@ -917,8 +917,8 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
         candidateJobWhere.job.jobTypeId = { in: jobTypeIds };
       }
 
-      if (projectIds.length > 0) {
-        candidateJobWhere.job.projectId = { in: projectIds };
+      if (customerIds.length > 0) {
+        candidateJobWhere.job.customerId = { in: customerIds };
       }
 
       if (employmentTypeIds.length > 0) {
@@ -1000,7 +1000,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
     // ✅ Enhanced sorting validation based on actual schema
     const validSortFields = [
       'firstName', 'lastName', 'email', 'status', 'createdAt', 'updatedAt',
-      'testSentAt', 'testCompletedAt', 'country', 'jobRole', 'jobType', 'project',
+      'testSentAt', 'testCompletedAt', 'country', 'jobRole', 'jobType', 'customer',
       'employmentType', 'workingCondition', 'minSalary', 'maxSalary'
     ];
 
@@ -1030,8 +1030,8 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
       case 'jobType':
         orderBy = { job: { jobType: { name: safeOrder } } };
         break;
-      case 'project':
-        orderBy = { job: { project: { name: safeOrder } } };
+      case 'customer':
+        orderBy = { job: { customer: { name: safeOrder } } };
         break;
       case 'employmentType':
         orderBy = { job: { employmentType: { name: safeOrder } } };
@@ -1048,7 +1048,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
     }
 
     // 🔁 Enhanced Query with proper includes based on schema
-    const [candidateJobs, total, jobRoles, countries, projects] = await Promise.all([
+    const [candidateJobs, total, jobRoles, countries, customers] = await Promise.all([
       prisma.candidateJob.findMany({
         skip,
         take: pageSize,
@@ -1099,7 +1099,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
                   isActive: true,
                 }
               },
-              project: {
+              customer: {
                 select: {
                   id: true,
                   name: true,
@@ -1216,7 +1216,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
       }),
 
       //  Unique Projects
-      prisma.project.findMany({
+      prisma.customer.findMany({
         where: {
           jobs: { some: { candidateJobs: { some: candidateJobWhere } } }
         },
@@ -1316,7 +1316,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
         search: Array.isArray(search) ? search : (search ? [search] : []),
         jobIds: jobIds || [],
         countryIds: countryIds || [],
-        projectIds: projectIds || [],
+        customerIds: customerIds || [],
         jobRoleIds: jobRoleIds || [],
         jobTypeIds: jobTypeIds || [],
         skillIds: skillIds || [],
@@ -1367,7 +1367,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
       filters: {
         jobRoles,
         countries,
-        projects
+        customers
       }
     });
   } catch (error) {
@@ -1411,7 +1411,7 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         jobRole: true,
         jobType: true,
         country: true,
-        project: true,
+        customer: true,
         employmentType: true,
         workingCondition: true,
         currentStatus: true,
@@ -1576,7 +1576,7 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
           jobRole: job.jobRole,
           jobType: job.jobType,
           country: job.country,
-          project: job.project,
+          customer: job.customer,
           employmentType: job.employmentType,
           workingCondition: job.workingCondition,
           currentStatus: job.currentStatus,
@@ -1650,7 +1650,7 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         jobRole: job.jobRole,
         jobType: job.jobType,
         country: job.country,
-        project: job.project,
+        customer: job.customer,
         employmentType: job.employmentType,
         workingCondition: job.workingCondition,
         currentStatus: job.currentStatus,
