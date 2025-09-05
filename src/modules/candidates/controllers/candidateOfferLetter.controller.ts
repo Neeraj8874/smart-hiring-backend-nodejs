@@ -9,29 +9,31 @@ const prisma = new PrismaClient();
 
 export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
   try {
-    const { candidateId } = req.params; // <-- fix here
-
+    const { candidateId } = req.params; // <-- using candidateId now
     const file = req.file as Express.Multer.File;
 
     if (!file) {
-       errorResponse(res, {}, {}, 'No files uploaded', HTTP_STATUS.BAD_REQUEST);
-       return
+      return errorResponse(res, {}, {}, 'No files uploaded', HTTP_STATUS.BAD_REQUEST);
     }
 
-    // Check if candidate exists
-    const candidate = await prisma.candidate.findUnique({
-      where: { id: candidateId }
+    // Find candidate job for this candidate
+    const candidateJob = await prisma.candidateJob.findFirst({
+      where: {
+        candidateId,
+        isActive: true, // assuming you only want the active job application
+      },
+      include: { candidate: true, job: true },
     });
 
-    if (!candidate) {
-       errorResponse(res, {}, {}, 'Candidate not found', HTTP_STATUS.NOT_FOUND);
-       return
+    if (!candidateJob) {
+      return errorResponse(res, {}, {}, 'Active Candidate Job not found', HTTP_STATUS.NOT_FOUND);
     }
 
     // Read file from disk storage
     const fileBuffer = fs.readFileSync(file.path);
 
     // Generate a meaningful filename for S3
+    const candidate = candidateJob.candidate;
     const fileName = `signed-offer-letter-${candidate.firstName}-${candidate.lastName}-${Date.now()}.pdf`;
 
     // Upload to S3
@@ -39,22 +41,23 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
       buffer: fileBuffer,
       keyPrefix: 'signed-offer-letters/',
       fileName,
-      contentType: 'application/pdf'
+      contentType: 'application/pdf',
     });
 
-    // Update candidate with signed offer letter URL
-    const updatedCandidate = await prisma.candidate.update({
-      where: { id: candidateId },
+    // Create OfferLetter record
+    const offerLetter = await prisma.offerLetter.create({
       data: {
+        candidateJobId: candidateJob.id,
         offerLetterUrl: url,
-        updatedAt: new Date()
-      }
+      },
     });
 
     const responseData = {
-      candidateId: updatedCandidate.id,
-      offerLetterUrl: updatedCandidate.offerLetterUrl,
-      uploadedAt: updatedCandidate.updatedAt
+      id: offerLetter.id,
+      candidateId: candidate.id,
+      candidateJobId: offerLetter.candidateJobId,
+      offerLetterUrl: offerLetter.offerLetterUrl,
+      uploadedAt: offerLetter.createdAt,
     };
 
     // Clean up local file after S3 upload
@@ -77,13 +80,7 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
     }
 
     if (error instanceof Error && error.message.includes('Only PDF files')) {
-      return errorResponse(
-        res,
-        {},
-        {},
-        error.message,
-        HTTP_STATUS.BAD_REQUEST
-      );
+      return errorResponse(res, {}, {}, error.message, HTTP_STATUS.BAD_REQUEST);
     }
 
     return errorResponse(
