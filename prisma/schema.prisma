@@ -20,6 +20,8 @@ model User {
   auditLogs          AuditLog[]          @relation("ActorAuditLogs")
   createdStatuses    JobStatus[]         @relation("JobStatusCreatedBy")
   updatedStatuses    JobStatus[]         @relation("JobStatusUpdatedBy")
+  createdCandidateJobStatuses CandidateJobStatus[] @relation("CandidateJobStatusCreatedBy")
+  updatedCandidateJobStatuses CandidateJobStatus[] @relation("CandidateJobStatusUpdatedBy")
   passwordResetToken PasswordResetToken?
   changedHistories   RoleHistory[]       @relation("ChangedByRoleHistory")
   histories          RoleHistory[]       @relation("TargetUserRoleHistory")
@@ -182,7 +184,7 @@ model CandidateJob {
   id                String                @id @default(uuid())
   candidateId       String                @map("candidate_id")
   jobId             String                @map("job_id")
-  status            String                @default("Applied")
+  currentStatusId   String?               @map("current_status_id")
   testLink          String?               @map("test_link")
   testSentAt        DateTime?             @map("test_sent_at")
   testCompletedAt   DateTime?             @map("test_completed_at")
@@ -193,15 +195,36 @@ model CandidateJob {
   scheduleAccessKey String?               @map("schedule_access_key")
   candidate         Candidate             @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   job               Job                   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  currentStatus     CandidateJobStatus?   @relation("CurrentCandidateJobStatus", fields: [currentStatusId], references: [id])
+  statuses          CandidateJobStatus[]  @relation("CandidateJobToStatuses")
   resumes           CandidateResume[]
   testReports       CandidateTestReport[]
   offerLetters      OfferLetter[]
 
   @@index([candidateId])
   @@index([jobId])
-  @@index([status])
+  @@index([currentStatusId])
   @@index([scheduleAccessKey], map: "idx_candidate_jobs_schedule_access_key")
   @@map("candidate_jobs")
+}
+
+model CandidateJobStatus {
+  id               String                @id @default(uuid())
+  isActive         Boolean               @default(true) @map("is_active")
+  status           CandidateJobStatusValue
+  createdById      String                @map("created_by_id")
+  updatedById      String                @map("updated_by_id")
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+  candidateJobId   String                @map("candidate_job_id")
+  createdBy        User                  @relation("CandidateJobStatusCreatedBy", fields: [createdById], references: [id])
+  candidateJob     CandidateJob          @relation("CandidateJobToStatuses", fields: [candidateJobId], references: [id], onDelete: Cascade)
+  updatedBy        User                  @relation("CandidateJobStatusUpdatedBy", fields: [updatedById], references: [id])
+  candidateJobsWhereCurrent CandidateJob[] @relation("CurrentCandidateJobStatus")
+
+  @@index([candidateJobId])
+  @@index([status])
+  @@map("candidate_job_status")
 }
 
 model OfferLetter {
@@ -548,5 +571,21 @@ enum SkillType {
 enum JobStatusValue {
   DRAFT
   OPEN
+  CLOSED
+  REOPEN
+}
+
+enum CandidateJobStatusValue {
+  APPLIED
+  TEST_SENT
+  TEST_COMPLETED
+  TEST_PASSED
+  TEST_FAILED
+  HIRED
+  OFFER_SENT
+  OFFER_ACCEPTED
+  OFFER_DECLINED
+  REJECTED
+  ON_HOLD
   CLOSED
 }

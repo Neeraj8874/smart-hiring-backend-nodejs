@@ -157,12 +157,14 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
         minExp: s.minExp,
         maxExp: s.maxExp,
         level: s.level,
+        isExpert: s.isExpert,
       })),
       secondarySkills: data.skills.secondary.map((s) => ({
         name: s.name,
         minExp: s.minExp,
         maxExp: s.maxExp,
         level: s.level,
+        isExpert: s.isExpert,
       })),
       inlineStyles: `<style>${styleContent}</style>`,
     };

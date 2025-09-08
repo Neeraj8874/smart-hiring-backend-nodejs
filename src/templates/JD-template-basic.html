@@ -8,7 +8,7 @@
   <img src="data:image/png;base64,{{logo}}" class="logo-top" />
 
   <div class="meta-block">
-    <div><strong>Job Title:</strong> {{jobRole}}</div>
+    <div><strong>Job Role:</strong> {{jobRole}}</div>
 
     {{#if customer}}
       <div><strong>Customer:</strong> {{customer}}</div>
@@ -51,7 +51,7 @@
         {{#if isExpert}}
           <li>{{minExp}} or above years experience in {{name}}</li>
         {{else}}
-          <li>{{minExp}} to {{maxExp}} years experience in {{name}}</li>
+          <li>{{minExp}} to {{#if maxExp}}{{maxExp}}{{else}}+{{/if}} years experience in {{name}}</li>
         {{/if}}
       {{/each}}
     </ul>
@@ -61,7 +61,7 @@
     <div class="section-title">Secondary Skills :</div>
     <ul class="list">
       {{#each secondarySkills}}
-        <li>{{minExp}} to {{maxExp}} years experience in {{name}}</li>
+        <li>{{minExp}} to {{#if maxExp}}{{maxExp}}{{else}}+{{/if}} years experience in {{name}}</li>
       {{/each}}
     </ul>
   {{/if}}
