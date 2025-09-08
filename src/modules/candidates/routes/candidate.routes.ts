@@ -14,7 +14,7 @@ const router = Router();
 
 router.post("/results/by-candidate", getCandidateMettlResultForJob);
 router.get('/', verifyToken, getAllCandidates); // Paginated list
-router.post('/', verifyToken, fetchAllCandidates); 
+router.post('/', verifyToken, fetchAllCandidates);
 router.get('/job/:jobId', verifyToken, fetchAllCandidatesByJobId); // Fetch candidates by job ID
 router.get('/export', verifyToken, isSuperAdmin, exportCandidatesCsv);
 router.post('/resumes/upload/:id', (req, res, next) => {
@@ -32,7 +32,7 @@ router.post('/resumes/upload/:id', (req, res, next) => {
     }
     next();
   });
-}, uploadResumes);
+}, verifyToken, uploadResumes);
 // router.patch('/:id/archive', verifyToken, archiveCandidate);
 
 // Test Links APIs
