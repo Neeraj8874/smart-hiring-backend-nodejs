@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { exportCandidatesCsv, fetchAllCandidates, getAllCandidates, fetchAllCandidatesByJobId } from '../controllers/candidate.controller';
+import { exportCandidatesCsv, fetchAllCandidates, getAllCandidates, fetchAllCandidatesByJobId, updateCandidateStatus } from '../controllers/candidate.controller';
 import { isSuperAdmin, verifyToken } from '../../../middleware/authMiddleware';
 import { resumeUpload } from '../../../middleware/multerMiddleware/multerResume';
 import { errorResponse } from '../../../utils/response';
@@ -43,5 +43,8 @@ router.post('/upload/offerLetter/:candidateId',
   uploadSignedOfferLetter.single('signedOfferLetter'),
   uploadSignedOfferLetters
 );
+
+// Update CandidateJob status
+router.put('/:candidateJobId/status', verifyToken, updateCandidateStatus);
 
 export default router;

@@ -3,6 +3,10 @@ import { prisma } from '../../../config/db';
 import { successResponse, errorResponse } from '../../../utils/response';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { Parser } from 'json2csv';
+import { updateCandidateJobStatus as updateCandidateJobStatusService } from '../../../services/candidateJobStatusService';
+
+// Valid status values for CandidateJob
+const VALID_STATUSES = ['APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED', 'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 'ON_HOLD', 'CLOSED'];
 
 export const getAllCandidates = async (req: Request, res: Response) => {
   try {
@@ -63,7 +67,11 @@ export const getAllCandidates = async (req: Request, res: Response) => {
     }
 
     if (jobId) candidateJobWhere.jobId = jobId as string;
-    if (status) candidateJobWhere.status = status as string;
+    if (status) {
+      candidateJobWhere.currentStatus = {
+        status: status as string
+      };
+    }
 
     // 🌍 Job relation filters
     if (countryId || customerId || skillIds || jobRoleId) {
@@ -129,6 +137,13 @@ export const getAllCandidates = async (req: Request, res: Response) => {
         where: candidateJobWhere,
         orderBy,
         include: {
+          currentStatus: {
+            select: {
+              id: true,
+              status: true,
+              createdAt: true,
+            },
+          },
           candidate: {
             select: {
               id: true,
@@ -207,7 +222,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
 
     const candidates = candidateJobs.map(candidateJob => ({
       candidateJobId: candidateJob.id,
-      status: candidateJob.status,
+      status: candidateJob.currentStatus?.status || 'APPLIED',
       testLink: candidateJob.testLink,
       testSentAt: candidateJob.testSentAt,
       testCompletedAt: candidateJob.testCompletedAt,
@@ -216,13 +231,13 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       candidate: candidateJob.candidate,
       job: {
         ...candidateJob.job,
-        skills: candidateJob.job?.jobSkills?.map(js => ({
+        skills: candidateJob.job?.jobSkills?.map((js: any) => ({
           id: js.skill.id,
           name: js.skill.name,
           type: js.type,
           level: js.skillLevel,
         })) || [],
-        qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map(jdq => ({
+        qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map((jdq: any) => ({
           id: jdq.qualification.id,
           name: jdq.qualification.name,
         })) || [],
@@ -333,7 +348,9 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
     }
 
     if (status) {
-      candidateJobWhere.status = status as string;
+      candidateJobWhere.currentStatus = {
+        status: status as string
+      };
     }
 
     if (countryId || customerId || skillIds) {
@@ -364,6 +381,13 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
     const candidateJobs = await prisma.candidateJob.findMany({
       where: candidateJobWhere,
       include: {
+        currentStatus: {
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
+          },
+        },
         candidate: {
           select: {
             id: true,
@@ -495,18 +519,18 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
 
       // Extract skills information
       const primarySkills = job?.jobSkills
-        ?.filter(js => js.type === 'PRIMARY')
-        ?.map(js => `${js.skill.name} (${js.skillLevel.name})`)
+        ?.filter((js: any) => js.type === 'PRIMARY')
+        ?.map((js: any) => `${js.skill.name} (${js.skillLevel.name})`)
         ?.join(', ') || '';
 
       const secondarySkills = job?.jobSkills
-        ?.filter(js => js.type === 'SECONDARY')
-        ?.map(js => `${js.skill.name} (${js.skillLevel.name})`)
+        ?.filter((js: any) => js.type === 'SECONDARY')
+        ?.map((js: any) => `${js.skill.name} (${js.skillLevel.name})`)
         ?.join(', ') || '';
 
       // Extract qualifications
       const qualifications = job?.jobDetails?.jobDetailQualifications
-        ?.map(jdq => jdq.qualification.name)
+        ?.map((jdq: any) => jdq.qualification.name)
         ?.join(', ') || '';
 
       // Format salary range
@@ -528,7 +552,7 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
         phone: candidate.phone ?? '',
 
         // Application Information
-        applicationStatus: candidateJob.status,
+        applicationStatus: candidateJob.currentStatus?.status || 'APPLIED',
         appliedAt: candidateJob.createdAt.toISOString(),
         testLink: candidateJob.testLink ?? '',
         testSentAt: candidateJob.testSentAt?.toISOString() ?? '',
@@ -779,7 +803,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
               },
             },
             // Status field
-            { status: { contains: searchTerm.trim(), mode: 'insensitive' } },
+            { currentStatus: { status: { contains: searchTerm.trim(), mode: 'insensitive' } } },
             // Job related fields
             {
               job: {
@@ -826,7 +850,9 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
     }
 
     if (statuses.length > 0) {
-      candidateJobWhere.status = { in: statuses };
+      candidateJobWhere.currentStatus = {
+        status: { in: statuses }
+      };
     }
 
     // Date range filters
@@ -1055,6 +1081,13 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
         where: candidateJobWhere,
         orderBy,
         include: {
+          currentStatus: {
+            select: {
+              id: true,
+              status: true,
+              createdAt: true,
+            },
+          },
           candidate: {
             select: {
               id: true,
@@ -1233,7 +1266,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
 
       return {
         candidateJobId: candidateJob.id,
-        status: candidateJob.status,
+        status: candidateJob.currentStatus?.status || 'APPLIED',
         testLink: candidateJob.testLink,
         testSentAt: candidateJob.testSentAt,
         testCompletedAt: candidateJob.testCompletedAt,
@@ -1248,7 +1281,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
         job: candidateJob.job ? {
           ...candidateJob.job,
           // Transform skills based on actual schema
-          skills: candidateJob.job?.jobSkills?.map(js => ({
+          skills: candidateJob.job?.jobSkills?.map((js: any) => ({
             id: js.skill.id,
             name: js.skill.name,
             type: js.type, // PRIMARY or SECONDARY
@@ -1264,7 +1297,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
           })) || [],
 
           // Transform qualifications based on actual schema
-          qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map(jdq => ({
+          qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map((jdq: any) => ({
             id: jdq.qualification.id,
             name: jdq.qualification.name,
             isActive: jdq.qualification.isActive,
@@ -1451,13 +1484,15 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
             ],
           },
         },
-        { status: { contains: search, mode: 'insensitive' } },
+        { currentStatus: { status: { contains: search, mode: 'insensitive' } } },
       ];
     }
 
     // Status filter
     if (status && typeof status === 'string') {
-      whereClause.status = status;
+      whereClause.currentStatus = {
+        status: status
+      };
     }
 
     // Date range filters
@@ -1509,6 +1544,13 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         take: pageSize,
         orderBy,
         include: {
+          currentStatus: {
+            select: {
+              id: true,
+              status: true,
+              createdAt: true,
+            },
+          },
           candidate: {
             select: {
               id: true,
@@ -1520,6 +1562,21 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
               createdAt: true,
               updatedAt: true,
             }
+          },
+          job: {
+            select: {
+              id: true,
+              description: true,
+              jobSummary: true,
+              isTestRequired: true,
+              jobRole: { select: { id: true, name: true } },
+              jobType: { select: { id: true, name: true } },
+              country: { select: { id: true, name: true } },
+              customer: { select: { id: true, name: true } },
+              employmentType: { select: { id: true, name: true } },
+              workingCondition: { select: { id: true, name: true } },
+              currentStatus: { select: { id: true, status: true } },
+            },
           },
           resumes: {
             where: { isActive: true },
@@ -1559,7 +1616,7 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         lastName: candidateJob.candidate.lastName,
         email: candidateJob.candidate.email,
         phone: candidateJob.candidate.phone,
-        status: candidateJob.status,
+        status: candidateJob.currentStatus?.status || 'APPLIED',
         testLink: candidateJob.testLink,
         testSentAt: candidateJob.testSentAt,
         testCompletedAt: candidateJob.testCompletedAt,
@@ -1704,5 +1761,63 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
   } catch (error) {
     console.error('Error fetching candidates by job ID:', error);
     errorResponse(res, {}, error, 'Failed to fetch candidates for job', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+  }
+};
+
+/**
+ * Update CandidateJob status
+ */
+export const updateCandidateStatus = async (req: Request, res: Response) => {
+  try {
+    const { candidateJobId } = req.params;
+    const { status, notes } = req.body;
+
+    // Validate required fields
+    if (!candidateJobId) {
+      errorResponse(res, {}, {}, 'CandidateJob ID is required', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    if (!status) {
+      errorResponse(res, {}, {}, 'Status is required', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    // Validate status enum
+    if (!VALID_STATUSES.includes(status)) {
+      errorResponse(res, {}, {}, 'Invalid status value', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    // Get user ID from request (assuming it's set by auth middleware)
+    const userId = req.user?.id;
+    if (!userId) {
+      errorResponse(res, {}, {}, 'User not authenticated', HTTP_STATUS.UNAUTHORIZED);
+      return;
+    }
+
+    const updatedCandidateJob = await updateCandidateJobStatusService({
+      candidateJobId,
+      status,
+      updatedById: userId,
+      notes,
+    });
+
+    successResponse(
+      res,
+      updatedCandidateJob,
+      {},
+      'CandidateJob status updated successfully',
+      HTTP_STATUS.OK
+    );
+  } catch (error: any) {
+    console.error('Error updating CandidateJob status:', error);
+    errorResponse(
+      res,
+      {},
+      error,
+      error.message || 'Failed to update CandidateJob status',
+      HTTP_STATUS.INTERNAL_SERVER_ERROR
+    );
   }
 };

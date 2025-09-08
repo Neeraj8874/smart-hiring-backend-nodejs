@@ -1,5 +1,5 @@
 import express from 'express';
-import { createJob, fetchAllJobs, getAllJobs, getJobById, updateJob, getAnalytics, createJobWithJD } from '../controllers/job.controller';
+import { createJob, fetchAllJobs, getAllJobs, getJobById, updateJob, getAnalytics, createJobWithJD, updateJobStatus } from '../controllers/job.controller';
 import { verifyToken } from '../../../middleware/authMiddleware';
 import { generateJobDescriptionPdf, getAllJobsPreview, getJobPreviewById } from '../controllers/jobPreview.controller';
 
@@ -15,6 +15,7 @@ router.get('/preview/:id', verifyToken, getJobPreviewById);
 router.post('/generate-jd/:id', verifyToken, generateJobDescriptionPdf)
 router.get('/:id', verifyToken, getJobById);
 router.put('/update/:id', verifyToken, updateJob);
+router.put('/:id/status', verifyToken, updateJobStatus);
 // router.delete('/delete/:id', verifyToken,  deleteJob);
 // router.post('/:jobId/upload-jd', verifyToken, uploadJD.array('jd', 5), uploadJobDescriptions);
 // router.post('/:jobId/delete-jd', verifyToken, deleteJobDescription);

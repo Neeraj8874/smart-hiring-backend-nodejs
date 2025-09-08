@@ -680,7 +680,7 @@ interface GetJobsRequest {
     departmentIds?: string[];
     domainIds?: string[];
     benefitsPerksIds?: string[];
-    statuses?: ('DRAFT' | 'OPEN' | 'CLOSED')[]; // JobStatusValue enum
+    statuses?: ('DRAFT' | 'OPEN' | 'CLOSED' | 'REOPEN')[]; // JobStatusValue enum
     
     // Range filters
     minSalary?: number;
@@ -854,9 +854,9 @@ interface GetJobsRequest {
                 },
               },
               // Current status - Fixed enum handling
-              ...(Object.values(['DRAFT', 'OPEN', 'CLOSED']).includes(searchTerm.toUpperCase()) ? [{
+              ...(Object.values(['DRAFT', 'OPEN', 'CLOSED', 'REOPEN']).includes(searchTerm.toUpperCase()) ? [{
                 currentStatus: {
-                  status: searchTerm.toUpperCase() as 'DRAFT' | 'OPEN' | 'CLOSED',
+                  status: searchTerm.toUpperCase() as 'DRAFT' | 'OPEN' | 'CLOSED' | 'REOPEN',
                 },
               }] : []),
             ],
@@ -883,7 +883,7 @@ interface GetJobsRequest {
   
       // Status filter (using currentStatus relation) - Fixed
       const validStatuses = Array.isArray(statuses) 
-        ? statuses.filter(s => ['DRAFT', 'OPEN', 'CLOSED'].includes(s)) 
+        ? statuses.filter(s => ['DRAFT', 'OPEN', 'CLOSED', 'REOPEN'].includes(s)) 
         : [];
       
       if (validStatuses.length > 0) {
@@ -1581,11 +1581,27 @@ export const updateJob = async (req: Request, res: Response) => {
   }
 
   try {
-    const job = await prisma.job.findUnique({ where: { id: jobId } });
+    const job = await prisma.job.findUnique({ 
+      where: { id: jobId },
+      include: {
+        currentStatus: {
+          select: {
+            status: true
+          }
+        }
+      }
+    });
     if (!job) {
        errorResponse(res, {}, {}, JOB_MESSAGES.JOB_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
        return
     }
+
+    // Check if job can be updated (only DRAFT or REOPEN status allowed)
+    // const currentStatus = job.currentStatus?.status as JobStatusValue | undefined;
+    // if (currentStatus !== 'DRAFT' && currentStatus !== 'REOPEN') {
+    //   errorResponse(res, {}, {}, `Job cannot be updated. Current status is ${currentStatus}. Only jobs with DRAFT or REOPEN status can be updated.`, HTTP_STATUS.BAD_REQUEST);
+    //   return;
+    // }
 
       // Validate JobRole ID
       if (jobRoleId) {
@@ -1877,6 +1893,117 @@ export const updateJob = async (req: Request, res: Response) => {
   }
 };
 
+// UPDATE JOB STATUS
+export const updateJobStatus = async (req: Request, res: Response) => {
+  try {
+    const jobId = req.params.id;
+    const { status, notes } = req.body;
+    const userId = req.user?.id;
+
+    if (!jobId) {
+      errorResponse(res, {}, {}, 'Job ID is required', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    if (!status) {
+      errorResponse(res, {}, {}, 'Status is required', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    if (!userId) {
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.UNAUTHORIZED);
+      return;
+    }
+
+    // Validate status enum
+    const validStatuses = ['DRAFT', 'OPEN', 'CLOSED', 'REOPEN'];
+    if (!validStatuses.includes(status)) {
+      errorResponse(res, {}, {}, `Invalid status. Valid statuses are: ${validStatuses.join(', ')}`, HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    // Check if job exists and get current status
+    const job = await prisma.job.findUnique({
+      where: { id: jobId },
+      include: {
+        currentStatus: {
+          select: {
+            status: true
+          }
+        }
+      }
+    });
+
+    if (!job) {
+      errorResponse(res, {}, {}, JOB_MESSAGES.JOB_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
+      return;
+    }
+
+    const currentStatus = job.currentStatus?.status;
+    
+    // Check if status is actually changing
+    if (currentStatus === status) {
+      errorResponse(res, {}, {}, `Job is already in ${status} status`, HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    // Create new status record
+    const newJobStatus = await prisma.jobStatus.create({
+      data: {
+        status: status as JobStatusValue,
+        jobId: job.id,
+        createdById: userId,
+        updatedById: userId,
+        isActive: true,
+      },
+    });
+
+    // Update job with new currentStatusId
+    const updatedJob = await prisma.job.update({
+      where: { id: jobId },
+      data: {
+        currentStatusId: newJobStatus.id,
+      },
+      include: {
+        currentStatus: {
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
+            createdBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              }
+            }
+          }
+        }
+      }
+    });
+
+    successResponse(
+      res,
+      {
+        jobId: updatedJob.id,
+        previousStatus: currentStatus,
+        newStatus: status,
+        statusHistory: updatedJob.currentStatus,
+        message: `Job status updated from ${currentStatus} to ${status}`
+      },
+      {},
+      'Job status updated successfully',
+      HTTP_STATUS.OK
+    );
+    return;
+
+  } catch (error) {
+    console.error('Error updating job status:', error);
+    errorResponse(res, {}, error, 'Failed to update job status', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+    return;
+  }
+};
+
 export const getAnalytics = async (req: Request, res: Response) => {
   try {
     const responseData: any = {
@@ -2008,19 +2135,21 @@ export const getAnalytics = async (req: Request, res: Response) => {
     // ---------------- RECENT CANDIDATES ---------------- //
     const recentCandidates = await prisma.candidate.findMany({
       where: { isActive: true },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
+      include: {
         candidateJobs: {
           where: { 
             isActive: true,
-            status: "Test Sent"
+            currentStatus: {
+              status: "HIRED" as const
+            }
           },
           select: {
             id: true,
-            status: true
+            currentStatus: {
+              select: {
+                status: true
+              }
+            }
           },
           orderBy: { createdAt: 'desc' },
           take: 1
@@ -2041,7 +2170,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
               ? `${candidate.firstName} ${candidate.lastName}` 
               : 'Unknown Candidate',
             email: candidate.email || 'No email',
-            status: latestTestSent?.status || 'Test Sent'
+            status: latestTestSent?.currentStatus?.status || 'TEST_SENT'
           };
         })
     };

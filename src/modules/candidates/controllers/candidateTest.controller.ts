@@ -181,7 +181,16 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
       isActive: true,
       candidate: { isActive: true },
     },
-    include: { candidate: true },
+    include: { 
+      candidate: true,
+      currentStatus: {
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+        },
+      },
+    },
   });
 
   const validCandidateJobs = candidateJobs;
@@ -196,7 +205,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     cj =>
       cj.testLink === null &&
       cj.testCompletedAt === null &&
-      !['Test Sent', 'Test Completed', 'Test In Progress'].includes(cj.status)
+      !['TEST_SENT', 'TEST_COMPLETED', 'TEST_IN_PROGRESS'].includes(cj.currentStatus?.status || 'APPLIED')
   );
 
   if (candidatesToProcess.length === 0) {
@@ -214,7 +223,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
       candidates: candidatesWithExistingTests.map(cj => ({
         candidateId: cj.candidateId,
         candidateName: `${cj.candidate.firstName} ${cj.candidate.lastName}`,
-        status: cj.status,
+        status: cj.currentStatus?.status || 'APPLIED',
         testSentAt: cj.testSentAt,
       })),
     });
@@ -291,13 +300,23 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     // 7) Update DB for each processed candidate with the scheduleLink (instead of uuid)
     for (const candidateJob of candidatesToProcess) {
       try {
+        // Create new status record
+        const newStatus = await prisma.candidateJobStatus.create({
+          data: {
+            status: 'TEST_SENT',
+            candidateJobId: candidateJob.id,
+            createdById: userId,
+            updatedById: userId,
+          },
+        });
+
         await prisma.candidateJob.update({
           where: { id: candidateJob.id },
           data: {
             testLink: scheduleLink,
             scheduleAccessKey: scheduleAccessKey,
             testSentAt: new Date(),
-            status: 'Test Sent',
+            currentStatusId: newStatus.id,
             updatedAt: new Date(),
           },
         });
@@ -396,6 +415,13 @@ export const getMultipleJobTestStatus = async (req: Request, res: Response) => {
       where: whereClause,
       include: {
         candidate: true,
+        currentStatus: {
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
+          },
+        },
         job: {
           include: {
             jobRole: true
@@ -419,7 +445,7 @@ export const getMultipleJobTestStatus = async (req: Request, res: Response) => {
           candidateId: cj.candidateId,
           candidateName: `${cj.candidate.firstName} ${cj.candidate.lastName}`,
           email: cj.candidate.email,
-          status: cj.status,
+          status: cj.currentStatus?.status || 'APPLIED',
           testSentAt: cj.testSentAt,
           testCompletedAt: cj.testCompletedAt,
           testLink: cj.testLink ? `https://smart-hiring.com/test/${cj.testLink}` : null,
@@ -493,7 +519,14 @@ export const getTestStatus = async (req: Request, res: Response) => {
     const candidateJobs = await prisma.candidateJob.findMany({
       where: whereClause,
       include: {
-        candidate: true
+        candidate: true,
+        currentStatus: {
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
+          },
+        },
       },
       orderBy: {
         updatedAt: 'desc'
@@ -504,7 +537,7 @@ export const getTestStatus = async (req: Request, res: Response) => {
       candidateId: cj.candidateId,
       candidateName: `${cj.candidate.firstName} ${cj.candidate.lastName}`,
       email: cj.candidate.email,
-      status: cj.status,
+      status: cj.currentStatus?.status || 'APPLIED',
       testSentAt: cj.testSentAt,
       testCompletedAt: cj.testCompletedAt,
       testLink: cj.testLink ? `https://smart-hiring.com/test/${cj.testLink}` : null,
@@ -527,13 +560,14 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
     const { candidate_id, job_id } = req.body || {};
 
     if (!candidate_id || !job_id) {
-      return errorResponse(
+       errorResponse(
         res,
         {},
         {},
         "candidate_id and job_id are required",
         HTTP_STATUS.BAD_REQUEST
       );
+      return
     }
 
     // 1) Locate CandidateJob (must be active; candidate must be active)
@@ -548,46 +582,50 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
     });
 
     if (!cj) {
-      return errorResponse(
+       errorResponse(
         res,
         {},
         {},
         "Active candidate application not found for the given job/candidate",
         HTTP_STATUS.NOT_FOUND
       );
+      return
     }
 
     // 2) Ensure we have a scheduleAccessKey (created earlier during schedule provisioning)
     if (!cj.scheduleAccessKey) {
-      return errorResponse(
+       errorResponse(
         res,
         {},
         {},
         "No schedule access key found for this candidate/job. Create a schedule first.",
         HTTP_STATUS.CONFLICT
       );
+      return
     }
 
     const candidateEmail = cj.candidate.email;
     if (!candidateEmail) {
-      return errorResponse(
+       errorResponse(
         res,
         {},
         {},
         "Candidate email is missing",
         HTTP_STATUS.BAD_REQUEST
       );
+      return
     }
 
     const emailSvcUrl = process.env.EMAIL_SVC_URL;
     if (!emailSvcUrl) {
-      return errorResponse(
+       errorResponse(
         res,
         {},
         {},
         "EMAIL_SVC_URL is not configured",
         HTTP_STATUS.INTERNAL_SERVER_ERROR
       );
+      return
     }
 
     // 3) Call Emails Service -> which calls Mettl client
@@ -605,11 +643,12 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
       const msg =
         (payload && (payload.error || payload.message)) ||
         `Emails Service error: HTTP ${resp.status}`;
-      return errorResponse(res, {}, {}, msg, HTTP_STATUS.BAD_GATEWAY);
+       errorResponse(res, {}, {}, msg, HTTP_STATUS.BAD_GATEWAY);
+       return
     }
 
     // 4) Return to frontend (normalized + raw for now; remove raw later if you prefer)
-    return successResponse(
+     successResponse(
       res,
       {
         candidateId: candidate_id,
@@ -623,14 +662,16 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
       "Candidate test result fetched",
       HTTP_STATUS.OK
     );
+    return
   } catch (err: any) {
     console.error("getCandidateMettlResultForJob error:", err);
-    return errorResponse(
+     errorResponse(
       res,
       {},
       { error: err?.message ?? String(err) },
       "Failed to fetch candidate result",
       HTTP_STATUS.INTERNAL_SERVER_ERROR
     );
+    return
   }
 }

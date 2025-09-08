@@ -13,7 +13,8 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
     const file = req.file as Express.Multer.File;
 
     if (!file) {
-      return errorResponse(res, {}, {}, 'No files uploaded', HTTP_STATUS.BAD_REQUEST);
+       errorResponse(res, {}, {}, 'No files uploaded', HTTP_STATUS.BAD_REQUEST);
+       return
     }
 
     // Find candidate job for this candidate
@@ -26,7 +27,8 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
     });
 
     if (!candidateJob) {
-      return errorResponse(res, {}, {}, 'Active Candidate Job not found', HTTP_STATUS.NOT_FOUND);
+       errorResponse(res, {}, {}, 'Active Candidate Job not found', HTTP_STATUS.NOT_FOUND);
+       return
     }
 
     // Read file from disk storage
@@ -63,13 +65,14 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
     // Clean up local file after S3 upload
     fs.unlinkSync(file.path);
 
-    return successResponse(
+    successResponse(
       res,
       responseData,
       {},
       'Signed offer letter uploaded successfully',
       HTTP_STATUS.OK
     );
+    return;
 
   } catch (error) {
     console.error('Error uploading signed offer letter:', error);
@@ -80,15 +83,17 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
     }
 
     if (error instanceof Error && error.message.includes('Only PDF files')) {
-      return errorResponse(res, {}, {}, error.message, HTTP_STATUS.BAD_REQUEST);
+      errorResponse(res, {}, {}, error.message, HTTP_STATUS.BAD_REQUEST);
+      return;
     }
 
-    return errorResponse(
+    errorResponse(
       res,
       {},
       {},
       'Failed to upload signed offer letter',
       HTTP_STATUS.INTERNAL_SERVER_ERROR
     );
+    return;
   }
 };

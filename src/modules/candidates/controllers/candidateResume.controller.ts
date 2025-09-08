@@ -276,6 +276,7 @@ export const uploadResumes = async (req: Request, res: Response) => {
             });
 
             let candidateJob;
+            let initialStatus;
 
             if (existingCandidateJob) {
               // Mark existing candidateJob as inactive
@@ -292,8 +293,25 @@ export const uploadResumes = async (req: Request, res: Response) => {
                 data: {
                   candidateId: candidate.id,
                   jobId,
-                  status: 'Applied',
                   isActive: true,
+                },
+              });
+
+              // Create initial status
+              initialStatus = await tx.candidateJobStatus.create({
+                data: {
+                  status: 'APPLIED',
+                  candidateJobId: candidateJob.id,
+                  createdById: req.user?.id || 'system', // Use system if no user
+                  updatedById: req.user?.id || 'system',
+                },
+              });
+
+              // Update candidateJob with currentStatusId
+              candidateJob = await tx.candidateJob.update({
+                where: { id: candidateJob.id },
+                data: {
+                  currentStatusId: initialStatus.id,
                 },
               });
             } else {
@@ -302,8 +320,25 @@ export const uploadResumes = async (req: Request, res: Response) => {
                 data: {
                   candidateId: candidate.id,
                   jobId,
-                  status: 'Applied',
                   isActive: true,
+                },
+              });
+
+              // Create initial status
+              initialStatus = await tx.candidateJobStatus.create({
+                data: {
+                  status: 'APPLIED',
+                  candidateJobId: candidateJob.id,
+                  createdById: req.user?.id || 'system', // Use system if no user
+                  updatedById: req.user?.id || 'system',
+                },
+              });
+
+              // Update candidateJob with currentStatusId
+              candidateJob = await tx.candidateJob.update({
+                where: { id: candidateJob.id },
+                data: {
+                  currentStatusId: initialStatus.id,
                 },
               });
             }
@@ -320,7 +355,10 @@ export const uploadResumes = async (req: Request, res: Response) => {
 
             return {
               candidate,
-              candidateJob,
+              candidateJob: {
+                ...candidateJob,
+                currentStatus: initialStatus
+              },
               candidateResume,
             };
           });
@@ -333,7 +371,7 @@ export const uploadResumes = async (req: Request, res: Response) => {
             ...result.candidate,
             candidateJobId: result.candidateJob.id,
             resumeUrl: url,
-            status: result.candidateJob.status,
+            status: result.candidateJob.currentStatus?.status || 'APPLIED',
             parsedData: parsed.data,
             fileName: file.originalname,
           });
