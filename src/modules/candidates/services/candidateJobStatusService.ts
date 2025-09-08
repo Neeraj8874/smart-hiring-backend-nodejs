@@ -1,7 +1,5 @@
 import { prisma } from '../config/db';
-import { Prisma } from '@prisma/client';
-
-type CandidateJobStatusValue = Prisma.CandidateJobStatusValue;
+import { CandidateJobStatusValue } from '@prisma/client';
 
 export interface UpdateCandidateJobStatusRequest {
   candidateJobId: string;
@@ -79,7 +77,8 @@ export const updateCandidateJobStatus = async (request: UpdateCandidateJobStatus
       candidate: {
         select: {
           id: true,
-          name: true,
+          firstName: true,
+          lastName: true,
           email: true,
         }
       },

@@ -3,7 +3,7 @@ import { prisma } from '../../../config/db';
 import { successResponse, errorResponse } from '../../../utils/response';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { Parser } from 'json2csv';
-import { updateCandidateJobStatus as updateCandidateJobStatusService } from '../../../services/candidateJobStatusService';
+import { updateCandidateJobStatus as updateCandidateJobStatusService } from '../services/candidateJobStatusService';
 
 // Valid status values for CandidateJob
 const VALID_STATUSES = ['APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED', 'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 'ON_HOLD', 'CLOSED'];
