@@ -1515,24 +1515,77 @@ export const getJobById = async (req: Request, res: Response) => {
     const job = await prisma.job.findUnique({
       where: { id: jobId },
       include: {
-        jobRole: true,
+        jobRole: {
+          include: {
+            assessmentMapping: true
+          }
+        },
         country: true,
         jobType: true,
         customer: true,
         employmentType: true,
         workingCondition: true,
-        currentStatus: true,
+        seniorityLevel: true,
+        department: true,
+        domain: true,
+        benefitsPerks: true,
+        currentStatus: {
+          include: {
+            createdBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            },
+            updatedBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            }
+          }
+        },
         jobSkills: {
-          include: { skill: true, skillLevel: true}
+          where: { isActive: true },
+          include: { 
+            skill: true, 
+            skillLevel: true
+          }
         },
         jobDetails: {
           include: {
             jobDetailQualifications: {
+              where: { isActive: true },
               include: {
                 qualification: true
               }
             }
           }
+        },
+        jobStatuses: {
+          where: { isActive: true },
+          include: {
+            createdBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            },
+            updatedBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            }
+          },
+          orderBy: {
+            createdAt: 'desc'
+          },
+          take: 10 // Limit to last 10 status changes
         }
       }
     });
@@ -2517,26 +2570,8 @@ export const createJobWithJD = async (req: Request, res: Response) => {
           },
         });
 
-        // Create new JobStatus record for OPEN status
-        const openStatus = await prisma.jobStatus.create({
-          data: {
-            status: JobStatusValue.OPEN,
-            isActive: true,
-            jobId: job.id,
-            createdById: userId,
-            updatedById: userId,
-          },
-        });
-
-        // Update job with OPEN status
-        if (openStatus) {
-          await prisma.job.update({
-            where: { id: job.id },
-            data: {
-              currentStatusId: openStatus.id,
-            },
-          });
-        }
+        // Job remains in DRAFT status after JD generation
+        // No need to change status - it stays in DRAFT
 
       } catch (jdError) {
         console.error('JD generation error:', jdError);
