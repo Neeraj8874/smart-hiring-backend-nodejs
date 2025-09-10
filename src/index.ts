@@ -7,6 +7,7 @@ import cors from 'cors';
 import cookieParser from "cookie-parser";
 import { permisissionRoutes, roleRoutes, adminUserRoutes, resourceRoutes } from './modules/admin';
 import { authUserRoutes } from './modules/auth';
+import reportsRoutes from './modules/reports';
 
 dotenv.config();
 const app = express();
@@ -15,7 +16,6 @@ const allowedOrigins = [
   'http://13.221.109.161',
   'http://localhost:3000',
   'http://44.222.228.28',
-  'http://44.201.201.188',
   process.env.FRONTEND_URL || ''
 ].filter(Boolean);
 
@@ -49,6 +49,7 @@ app.use('/api/admin/roles', roleRoutes);
 app.use('/api/admin/users', adminUserRoutes);
 app.use('/api/admin/permissions', permisissionRoutes);
 app.use('/api/admin/resources', resourceRoutes);
+app.use('/api/reports', reportsRoutes);
 
 app.use("/health-check", (req, res): any => {
   return res.json("Healthy")
