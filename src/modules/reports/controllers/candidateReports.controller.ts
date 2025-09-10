@@ -269,7 +269,7 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
             } : {}),
             ...(status ? {
               currentStatus: {
-                status: status as string
+                status: status as any
               }
             } : {})
           },
