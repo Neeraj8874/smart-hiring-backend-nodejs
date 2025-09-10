@@ -179,7 +179,7 @@ export const getJobReports = async (req: Request, res: Response) => {
     ]);
 
     // Transform the data for better readability
-    const results = jobs.map(job => ({
+    const results = jobs.map((job:any) => ({
       id: job.id,
       jobId: job.jobId,
       description: job.description,
@@ -209,10 +209,10 @@ export const getJobReports = async (req: Request, res: Response) => {
         workingConditionNote: job.jobDetails.workingConditionNote
       } : null,
       
-      qualifications: job.jobDetails?.jobDetailQualifications.map(q => q.qualification) || [],
+      qualifications: job.jobDetails?.jobDetailQualifications.map((q:any) => q.qualification) || [],
       
       // Skills
-      skills: job.jobSkills.map(js => ({
+      skills: job.jobSkills.map((js:any) => ({
         type: js.type,
         skill: js.skill,
         skillLevel: js.skillLevel
@@ -448,10 +448,10 @@ export const exportJobCsv = async (req: Request, res: Response) => {
     });
 
     // Transform data for CSV export - Only include required fields for Job Reports
-    const csvData = jobs.map(job => {
+    const csvData = jobs.map((job:any) => {
       // Get project names
       const projectNames = job.customer?.projects
-        ?.map(project => project.name)
+        ?.map((project:any) => project.name)
         ?.join(', ') || '';
 
       return {
