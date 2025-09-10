@@ -114,7 +114,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
     ]);
 
     // Transform data to match frontend expectations
-    const results = candidates.map(candidate => ({
+    const results = candidates.map((candidate: any) => ({
       id: candidate.id,
       firstName: candidate.firstName,
       lastName: candidate.lastName,
@@ -306,12 +306,12 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
 
     // Transform data for CSV export - Only include required fields
     const csvData = candidates
-      .filter(candidate => candidate.candidateJobs.length > 0) // Only candidates with job applications
-      .flatMap(candidate => 
-        candidate.candidateJobs.map(candidateJob => {
+      .filter((candidate: any) => candidate.candidateJobs.length > 0) // Only candidates with job applications
+      .flatMap((candidate: any) => 
+        candidate.candidateJobs.map((candidateJob: any) => {
           // Get project names
           const projectNames = candidateJob.job.customer?.projects
-            ?.map(project => project.name)
+            ?.map((project:any) => project.name)
             ?.join(', ') || '';
 
           return {
