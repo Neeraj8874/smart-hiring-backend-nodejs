@@ -9,7 +9,7 @@ router.post('/', verifyToken, createJob);
 router.post('/create-with-jd', verifyToken, createJobWithJD); // Enhanced API: Create Job + Generate JD
 router.get('/', verifyToken, getAllJobs);
 router.post('/fetch', verifyToken, fetchAllJobs);
-router.get('/analytics', verifyToken, getAnalytics);
+router.get('/analytics',verifyToken, getAnalytics);
 router.get('/preview', verifyToken, getAllJobsPreview);
 router.get('/preview/:id', verifyToken, getJobPreviewById);
 router.post('/generate-jd/:id', verifyToken, generateJobDescriptionPdf)
