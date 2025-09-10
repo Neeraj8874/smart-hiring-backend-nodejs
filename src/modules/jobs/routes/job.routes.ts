@@ -7,7 +7,7 @@ const router = express.Router();
 
 router.post('/', verifyToken, createJob);
 router.post('/create-with-jd', verifyToken, createJobWithJD); // Enhanced API: Create Job + Generate JD
-router.get('/get', verifyToken, getAllJobs);
+router.get('/', verifyToken, getAllJobs);
 router.post('/fetch', verifyToken, fetchAllJobs);
 router.get('/analytics',verifyToken, getAnalytics);
 router.get('/preview', verifyToken, getAllJobsPreview);
