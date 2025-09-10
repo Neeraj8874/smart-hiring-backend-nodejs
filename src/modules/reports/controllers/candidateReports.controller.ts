@@ -8,7 +8,6 @@ const prisma = new PrismaClient();
 
 // New function to get all candidates with comprehensive data
 export const getAllCandidates = async (req: Request, res: Response) => {
-  console.log("getAllCandidates (with search)");
   try {
     const {
       search,
@@ -270,7 +269,7 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
             } : {}),
             ...(status ? {
               currentStatus: {
-                status: status as string
+                status: status as any
               }
             } : {})
           },
