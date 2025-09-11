@@ -8,6 +8,11 @@ import { updateCandidateJobStatus as updateCandidateJobStatusService } from '../
 // Valid status values for CandidateJob
 const VALID_STATUSES = ['APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED', 'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 'ON_HOLD', 'CLOSED'];
 
+// Helper function to check if search term is a valid status
+const isValidStatus = (searchTerm: string): boolean => {
+  return VALID_STATUSES.includes(searchTerm.toUpperCase());
+};
+
 export const getAllCandidates = async (req: Request, res: Response) => {
   try {
     const {
@@ -52,7 +57,6 @@ export const getAllCandidates = async (req: Request, res: Response) => {
             ],
           },
         },
-        { status: { contains: searchString, mode: 'insensitive' } },
         {
           job: {
             OR: [
@@ -64,6 +68,13 @@ export const getAllCandidates = async (req: Request, res: Response) => {
           },
         },
       ];
+
+      // Only add status search if the search term matches a valid status
+      if (isValidStatus(searchString)) {
+        candidateJobWhere.OR.push({
+          currentStatus: { status: { equals: searchString.toUpperCase() as any } }
+        });
+      }
     }
 
     if (jobId) candidateJobWhere.jobId = jobId as string;
@@ -773,6 +784,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
       const searchTerms = Array.isArray(search)
         ? search.filter(term => term && term.trim().length > 0)
         : [search].filter(term => term && term.trim().length > 0);
+      
 
       if (searchTerms.length > 0) {
         candidateJobWhere.OR = searchTerms.map(searchTerm => ({
@@ -788,8 +800,8 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
                 ],
               },
             },
-            // Status field
-            { currentStatus: { status: { contains: searchTerm.trim(), mode: 'insensitive' } } },
+            // Status field (only if valid status)
+            ...(isValidStatus(searchTerm.trim()) ? [{ currentStatus: { status: { equals: searchTerm.trim().toUpperCase() as any } } }] : []),
             // Job related fields
             {
               job: {
@@ -1441,6 +1453,7 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
 
     // Search functionality
     if (search && typeof search === 'string') {
+      
       whereClause.OR = [
         {
           candidate: {
@@ -1452,8 +1465,14 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
             ],
           },
         },
-        { currentStatus: { status: { contains: search, mode: 'insensitive' } } },
       ];
+
+      // Only add status search if the search term matches a valid status
+      if (isValidStatus(search)) {
+        whereClause.OR.push({
+          currentStatus: { status: { equals: search.toUpperCase() as any } }
+        });
+      }
     }
 
     // Status filter

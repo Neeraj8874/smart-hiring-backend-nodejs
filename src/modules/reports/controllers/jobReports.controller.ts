@@ -43,12 +43,20 @@ export const getJobReports = async (req: Request, res: Response) => {
           }
         },
         // Search by Status
-        { currentStatus: { status: { contains: search as string, mode: 'insensitive' } } },
+        // Status search removed - will be added conditionally below
         // Search by Job ID
         { jobId: { contains: search as string, mode: 'insensitive' } },
         // Search by Job Summary
         { jobSummary: { contains: search as string, mode: 'insensitive' } }
       ];
+
+      // Only add status search if the search term matches a valid status
+      const validStatuses = ['APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED', 'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 'ON_HOLD', 'CLOSED'];
+      if (validStatuses.includes((search as string).toUpperCase())) {
+        whereClause.OR.push({
+          currentStatus: { status: { equals: (search as string).toUpperCase() as any } }
+        });
+      }
     }
 
 
@@ -279,12 +287,20 @@ export const exportJobCsv = async (req: Request, res: Response) => {
           }
         },
         // Search by Status
-        { currentStatus: { status: { contains: search as string, mode: 'insensitive' } } },
+        // Status search removed - will be added conditionally below
         // Search by Job ID
         { jobId: { contains: search as string, mode: 'insensitive' } },
         // Search by Job Summary
         { jobSummary: { contains: search as string, mode: 'insensitive' } }
       ];
+
+      // Only add status search if the search term matches a valid status
+      const validStatuses = ['APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED', 'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 'ON_HOLD', 'CLOSED'];
+      if (validStatuses.includes((search as string).toUpperCase())) {
+        whereClause.OR.push({
+          currentStatus: { status: { equals: (search as string).toUpperCase() as any } }
+        });
+      }
     }
 
     // Apply other filters
