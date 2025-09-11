@@ -41,7 +41,6 @@ export const createJob = async (req: Request, res: Response) => {
     descriptionUrl,
     jobSummary,
     employmentTypeId,
-    workingConditionId,
     skills,
     jobDetails,
     seniorityLevelId,
@@ -98,16 +97,6 @@ export const createJob = async (req: Request, res: Response) => {
       });
       if (!employmentType) {
         errorResponse(res, {}, {}, 'Invalid employmentTypeId', HTTP_STATUS.BAD_REQUEST);
-        return;
-      }
-    }
-
-    if (workingConditionId) {
-      const workingCondition = await prisma.workingCondition.findUnique({
-        where: { id: workingConditionId }
-      });
-      if (!workingCondition) {
-        errorResponse(res, {}, {}, 'Invalid workingConditionId', HTTP_STATUS.BAD_REQUEST);
         return;
       }
     }
@@ -226,7 +215,6 @@ export const createJob = async (req: Request, res: Response) => {
     if (descriptionUrl !== undefined) jobData.descriptionUrl = descriptionUrl;
     if (jobSummary !== undefined) jobData.jobSummary = jobSummary;
     if (employmentTypeId !== undefined) jobData.employmentTypeId = employmentTypeId;
-    if (workingConditionId !== undefined) jobData.workingConditionId = workingConditionId;
     if (seniorityLevelId !== undefined) jobData.seniorityLevelId = seniorityLevelId;
     if (openPositions !== undefined) jobData.openPositions = openPositions;
     if (departmentId !== undefined) jobData.departmentId = departmentId;
@@ -270,7 +258,7 @@ export const createJob = async (req: Request, res: Response) => {
 
     // Step 5: Create jobDetails if provided
     if (jobDetails) {
-      const { minSalary, maxSalary, workingConditionNote, minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
+      const { minSalary, maxSalary, minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
       
       const jobDetailData: any = {
         jobId: job.id,
@@ -279,7 +267,6 @@ export const createJob = async (req: Request, res: Response) => {
 
       if (minSalary !== undefined) jobDetailData.minSalary = minSalary;
       if (maxSalary !== undefined) jobDetailData.maxSalary = maxSalary;
-      if (workingConditionNote !== undefined) jobDetailData.workingConditionNote = workingConditionNote;
 
       const jobDetail = await prisma.jobDetail.create({
         data: jobDetailData,
@@ -328,7 +315,6 @@ export const createJob = async (req: Request, res: Response) => {
         jobType: true,
         customer: true,
         employmentType: true,
-        workingCondition: true,
         currentStatus: true,
         seniorityLevel: true,
         department: true,
@@ -518,7 +504,6 @@ export const getAllJobs = async (req: Request, res: Response) => {
       jobType: true,
       country: true,
       customer: true,
-      workingCondition: true,
       employmentType: true,
       currentStatus: true,
       seniorityLevel: true,
@@ -675,7 +660,6 @@ interface GetJobsRequest {
     skillLevelIds?: string[];
     qualificationIds?: string[];
     employmentTypeIds?: string[];
-    workingConditionIds?: string[];
     seniorityLevelIds?: string[];
     departmentIds?: string[];
     domainIds?: string[];
@@ -733,7 +717,6 @@ interface GetJobsRequest {
         skillLevelIds = [],
         qualificationIds = [],
         employmentTypeIds = [],
-        workingConditionIds = [],
         statuses = [],
         minSalary,
         maxSalary,
@@ -823,12 +806,6 @@ interface GetJobsRequest {
                   name: { contains: searchTerm, mode: 'insensitive' },
                 },
               },
-              // Working condition
-              {
-                workingCondition: {
-                  name: { contains: searchTerm, mode: 'insensitive' },
-                },
-              },
               // Skills
               {
                 jobSkills: {
@@ -871,7 +848,6 @@ interface GetJobsRequest {
         { field: 'customerId', values: customerIds },
         { field: 'countryId', values: countryIds },
         { field: 'employmentTypeId', values: employmentTypeIds },
-        { field: 'workingConditionId', values: workingConditionIds },
       ];
   
       arrayFilters.forEach(({ field, values }) => {
@@ -1067,7 +1043,7 @@ interface GetJobsRequest {
       const validSortFields = [
         'createdAt', 'updatedAt', 'description', 'jobSummary',
         'jobRole', 'jobType', 'country', 'customer', 'employmentType',
-        'workingCondition', 'minSalary', 'maxSalary', 'status'
+        'minSalary', 'maxSalary', 'status'
       ];
   
       const safeSortBy = validSortFields.includes(sortBy) ? sortBy : 'createdAt';
@@ -1095,9 +1071,6 @@ interface GetJobsRequest {
           break;
         case 'employmentType':
           orderBy = { employmentType: { name: safeOrder } };
-          break;
-        case 'workingCondition':
-          orderBy = { workingCondition: { name: safeOrder } };
           break;
         case 'minSalary':
         case 'maxSalary':
@@ -1149,13 +1122,6 @@ interface GetJobsRequest {
             isActive: true,
           },
         },
-        workingCondition: {
-          select: {
-            id: true,
-            name: true,
-            isActive: true,
-          },
-        },
         currentStatus: {
           select: {
             id: true,
@@ -1184,7 +1150,6 @@ interface GetJobsRequest {
             id: true,
             minSalary: true,
             maxSalary: true,
-            workingConditionNote: true,
             isActive: true,
             jobDetailQualifications: {
               where: { isActive: true },
@@ -1338,7 +1303,6 @@ interface GetJobsRequest {
     //       country: job.country,
     //       customer: job.customer,
     //       employmentType: job.employmentType || null,
-    //       workingCondition: job.workingCondition || null,
           
     //       // Current status
     //       currentStatus: job.currentStatus || null,
@@ -1366,7 +1330,6 @@ interface GetJobsRequest {
     //         id: job.jobDetails.id,
     //         minSalary: job.jobDetails.minSalary,
     //         maxSalary: job.jobDetails.maxSalary,
-    //         workingConditionNote: job.jobDetails.workingConditionNote,
     //         isActive: job.jobDetails.isActive,
             
     //         // Formatted salary range
@@ -1433,7 +1396,6 @@ interface GetJobsRequest {
             skillLevelIds: validSkillLevelIds,
             qualificationIds: validQualificationIds,
             employmentTypeIds: validArrayFilter(employmentTypeIds),
-            workingConditionIds: validArrayFilter(workingConditionIds),
             statuses: validStatuses,
             skillTypes: validSkillTypes,
             salaryRange: {
@@ -1524,7 +1486,6 @@ export const getJobById = async (req: Request, res: Response) => {
         jobType: true,
         customer: true,
         employmentType: true,
-        workingCondition: true,
         seniorityLevel: true,
         department: true,
         domain: true,
@@ -1618,7 +1579,6 @@ export const updateJob = async (req: Request, res: Response) => {
     descriptionUrl,
     jobSummary,
     employmentTypeId,
-    workingConditionId,
     jobDetails,
     seniorityLevelId,
     openPositions,
@@ -1711,17 +1671,6 @@ export const updateJob = async (req: Request, res: Response) => {
       }
     }
 
-    // Validate Working Condition ID
-    if (workingConditionId) {
-      const workingConditionExists = await prisma.workingCondition.findUnique({
-        where: { id: workingConditionId },
-      });
-      if (!workingConditionExists) {
-         errorResponse(res, {}, {}, 'Invalid workingConditionId', HTTP_STATUS.BAD_REQUEST);
-         return
-      }
-    }
-
     // Validate Seniority Level ID
     if (seniorityLevelId) {
       const seniorityLevelExists = await prisma.seniorityLevel.findUnique({
@@ -1778,7 +1727,6 @@ export const updateJob = async (req: Request, res: Response) => {
       const {
         minSalary,
         maxSalary,
-        workingConditionNote,
         minQualificationIds = [],
         benefitsPerksIds = [],
       } = jobDetails;
@@ -1808,7 +1756,6 @@ export const updateJob = async (req: Request, res: Response) => {
           data: {
             minSalary,
             maxSalary,
-            workingConditionNote,
             jobDetailQualifications: {
               createMany: { data: qualificationsData },
             },
@@ -1821,7 +1768,6 @@ export const updateJob = async (req: Request, res: Response) => {
             jobId,
             minSalary,
             maxSalary,
-            workingConditionNote,
             jobDetailQualifications: {
               createMany: {
                 data: minQualificationIds.map((qualificationId: string) => ({
@@ -1863,7 +1809,6 @@ export const updateJob = async (req: Request, res: Response) => {
     if (descriptionUrl !== undefined) updateData.descriptionUrl = descriptionUrl;
     if (jobSummary !== undefined) updateData.jobSummary = jobSummary;
     if (employmentTypeId !== undefined) updateData.employmentTypeId = employmentTypeId;
-    if (workingConditionId !== undefined) updateData.workingConditionId = workingConditionId;
     if (jobRoleId !== undefined) updateData.jobRoleId = jobRoleId;
     if (jobTypeId !== undefined) updateData.jobTypeId = jobTypeId;
     if (countryId !== undefined) updateData.countryId = countryId;
@@ -1898,10 +1843,13 @@ export const updateJob = async (req: Request, res: Response) => {
           throw new Error(`SkillLevel with id ${skillLevelId} does not exist`);
         }
     
-        // Optional: validate type is valid SkillType enum
-        if (!['PRIMARY', 'SECONDARY'].includes(type)) {
+        // Convert type to uppercase and validate
+        const upperType = type.toUpperCase();
+        if (!['PRIMARY', 'SECONDARY'].includes(upperType)) {
           throw new Error(`Invalid skill type: ${type}`);
         }
+        // Update the skill object with uppercase type
+        skill.type = upperType;
       }
     
       // Remove existing jobSkill entries for this job
@@ -2257,7 +2205,6 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       descriptionUrl,
       jobSummary,
       employmentTypeId,
-      workingConditionId,
       skills,
       jobDetails,
       generateJD = true, // New parameter to control JD generation
@@ -2315,16 +2262,6 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       });
       if (!employmentType) {
         errorResponse(res, {}, {}, 'Invalid employmentTypeId', HTTP_STATUS.BAD_REQUEST);
-        return;
-      }
-    }
-
-    if (workingConditionId) {
-      const workingCondition = await prisma.workingCondition.findUnique({
-        where: { id: workingConditionId }
-      });
-      if (!workingCondition) {
-        errorResponse(res, {}, {}, 'Invalid workingConditionId', HTTP_STATUS.BAD_REQUEST);
         return;
       }
     }
@@ -2444,7 +2381,6 @@ export const createJobWithJD = async (req: Request, res: Response) => {
     if (descriptionUrl !== undefined) jobData.descriptionUrl = descriptionUrl;
     if (jobSummary !== undefined) jobData.jobSummary = jobSummary;
     if (employmentTypeId !== undefined) jobData.employmentTypeId = employmentTypeId;
-    if (workingConditionId !== undefined) jobData.workingConditionId = workingConditionId;
     if (seniorityLevelId !== undefined) jobData.seniorityLevelId = seniorityLevelId;
     if (openPositions !== undefined) jobData.openPositions = openPositions;
     if (departmentId !== undefined) jobData.departmentId = departmentId;
@@ -2489,7 +2425,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
 
     // Step 6: Create jobDetails if provided
     if (jobDetails) {
-      const { minSalary, maxSalary, workingConditionNote, minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
+      const { minSalary, maxSalary, minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
       
       const jobDetailData: any = {
         jobId: job.id,
@@ -2498,7 +2434,6 @@ export const createJobWithJD = async (req: Request, res: Response) => {
 
       if (minSalary !== undefined) jobDetailData.minSalary = minSalary;
       if (maxSalary !== undefined) jobDetailData.maxSalary = maxSalary;
-      if (workingConditionNote !== undefined) jobDetailData.workingConditionNote = workingConditionNote;
 
       const jobDetail = await prisma.jobDetail.create({
         data: jobDetailData,
@@ -2589,7 +2524,6 @@ export const createJobWithJD = async (req: Request, res: Response) => {
         jobType: true,
         customer: true,
         employmentType: true,
-        workingCondition: true,
         currentStatus: true,
         seniorityLevel: true,
         department: true,
@@ -2640,7 +2574,6 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       descriptionUrl,
       jobSummary,
       employmentTypeId,
-      workingConditionId,
       skills,
       jobDetails,
       generateJD = true, // New parameter to control JD generation
@@ -2723,7 +2656,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
     }
 
     // Validate optional foreign keys if provided
-    if (employmentTypeId) {
+    if (employmentTypeId && employmentTypeId.trim() !== '') {
       const employmentType = await prisma.employmentType.findUnique({ where: { id: employmentTypeId } });
       if (!employmentType) {
         errorResponse(res, {}, {}, 'Invalid employmentTypeId', HTTP_STATUS.BAD_REQUEST);
@@ -2731,15 +2664,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       }
     }
 
-    if (workingConditionId) {
-      const workingCondition = await prisma.workingCondition.findUnique({ where: { id: workingConditionId } });
-      if (!workingCondition) {
-        errorResponse(res, {}, {}, 'Invalid workingConditionId', HTTP_STATUS.BAD_REQUEST);
-        return;
-      }
-    }
-
-    if (seniorityLevelId) {
+    if (seniorityLevelId && seniorityLevelId.trim() !== '') {
       const seniorityLevel = await prisma.seniorityLevel.findUnique({ where: { id: seniorityLevelId } });
       if (!seniorityLevel) {
         errorResponse(res, {}, {}, 'Invalid seniorityLevelId', HTTP_STATUS.BAD_REQUEST);
@@ -2747,7 +2672,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       }
     }
 
-    if (departmentId) {
+    if (departmentId && departmentId.trim() !== '') {
       const department = await prisma.department.findUnique({ where: { id: departmentId } });
       if (!department) {
         errorResponse(res, {}, {}, 'Invalid departmentId', HTTP_STATUS.BAD_REQUEST);
@@ -2755,7 +2680,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       }
     }
 
-    if (domainId) {
+    if (domainId && domainId.trim() !== '') {
       const domain = await prisma.domain.findUnique({ where: { id: domainId } });
       if (!domain) {
         errorResponse(res, {}, {}, 'Invalid domainId', HTTP_STATUS.BAD_REQUEST);
@@ -2763,7 +2688,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       }
     }
 
-    if (benefitsPerksId) {
+    if (benefitsPerksId && benefitsPerksId.trim() !== '') {
       const benefitsPerks = await prisma.benefitsPerks.findUnique({ where: { id: benefitsPerksId } });
       if (!benefitsPerks) {
         errorResponse(res, {}, {}, 'Invalid benefitsPerksId', HTTP_STATUS.BAD_REQUEST);
@@ -2793,10 +2718,15 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
           return;
         }
     
-        if (!['PRIMARY', 'SECONDARY'].includes(type)) {
+        // Convert type to uppercase for validation
+        const upperType = type.toUpperCase();
+        if (!['PRIMARY', 'SECONDARY'].includes(upperType)) {
           errorResponse(res, {}, {}, `Invalid skill type: ${type}`, HTTP_STATUS.BAD_REQUEST);
           return;
         }
+        
+        // Update the skill object with uppercase type
+        skill.type = upperType;
       }
     }
 
@@ -2821,7 +2751,6 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
     if (descriptionUrl !== undefined) updateData.descriptionUrl = descriptionUrl;
     if (jobSummary !== undefined) updateData.jobSummary = jobSummary;
     if (employmentTypeId !== undefined) updateData.employmentTypeId = employmentTypeId;
-    if (workingConditionId !== undefined) updateData.workingConditionId = workingConditionId;
     if (jobRoleId !== undefined) updateData.jobRoleId = jobRoleId;
     if (jobTypeId !== undefined) updateData.jobTypeId = jobTypeId;
     if (countryId !== undefined) updateData.countryId = countryId;
@@ -2855,7 +2784,6 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       const {
         minSalary,
         maxSalary,
-        workingConditionNote,
         minQualificationIds = [],
         benefitsPerksIds = [],
       } = jobDetails;
@@ -2885,7 +2813,6 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
           data: {
             minSalary,
             maxSalary,
-            workingConditionNote,
             jobDetailQualifications: {
               createMany: { data: qualificationsData },
             },
@@ -2898,7 +2825,6 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
             jobId,
             minSalary,
             maxSalary,
-            workingConditionNote,
             jobDetailQualifications: {
               createMany: {
                 data: minQualificationIds.map((qualificationId: string) => ({
@@ -2954,7 +2880,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
         const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-basic.html');
         const pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, jobId);
 
-        // Upload the PDF to S3
+        // Upload the PDF to S3 (this will override any existing JD with the same filename)
         const year = new Date().getFullYear();
         const fileName = `Vrize-JD-${jobRole?.name?.replace(/\s+/g, '-')}-${updatedJob.jobId}.pdf`;
         const { url } = await uploadToS3({
@@ -2965,7 +2891,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
 
         jdUrl = url;
 
-        // Update job with new JD URL
+        // Update job with new JD URL (overrides existing descriptionUrl)
         await prisma.job.update({
           where: { id: jobId },
           data: {
@@ -2992,7 +2918,6 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
         jobType: true,
         customer: true,
         employmentType: true,
-        workingCondition: true,
         seniorityLevel: true,
         department: true,
         domain: true,

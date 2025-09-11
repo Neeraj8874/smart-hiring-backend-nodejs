@@ -20,7 +20,6 @@ export const getJobPreviewById = async (req: Request, res: Response) => {
         jobType: true,
         customer: true,
         employmentType: true,
-        workingCondition: true,
         jobSkills: {
           include: { skill: true, skillLevel: true }
         },
@@ -54,9 +53,6 @@ export const getJobPreviewById = async (req: Request, res: Response) => {
       jobType: job.jobType.name,
       customer: job.customer.name,
       employmentType: job.employmentType?.name ?? null,
-      workingCondition: job.workingCondition?.name ?? null,
-
-      workingConditionNote: jobDetail?.workingConditionNote ?? null,
       minSalary: jobDetail?.minSalary ?? null,
       maxSalary: jobDetail?.maxSalary ?? null,
       currency: job.country.currency ?? null,
@@ -130,7 +126,6 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
           jobType: true,
           customer: true,
           employmentType: true,
-          workingCondition: true,
           jobSkills: { include: { skill: true, skillLevel: true } },
           jobDetails: {
             include: {
@@ -164,9 +159,6 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
           jobType: job.jobType.name,
           customer: job.customer.name,
           employmentType: job.employmentType?.name ?? null,
-          workingCondition: job.workingCondition?.name ?? null,
-  
-          workingConditionNote: jobDetail?.workingConditionNote ?? null,
           minSalary: jobDetail?.minSalary ?? null,
           maxSalary: jobDetail?.maxSalary ?? null,
           currency: job.country.currency,
@@ -222,7 +214,6 @@ export const getAllJobsPreview = async (req: Request, res: Response) => {
           jobType: true,
           customer: true,
           employmentType: true,
-          workingCondition: true,
           jobDetails: {
             include: {
               jobDetailQualifications: {

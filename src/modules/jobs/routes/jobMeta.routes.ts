@@ -5,7 +5,6 @@ import {
   countryController,
   customerController,
   employmentTypeController,
-  workingConditionController,
   skillLevelController,
   skillController,
   qualificationController,
@@ -42,7 +41,6 @@ defineRoutes('job-types', jobTypeController);
 defineRoutes('countries', countryController);
 defineRoutes('customers', customerController);
 defineRoutes('employment-types', employmentTypeController);
-defineRoutes('working-conditions', workingConditionController);
 defineRoutes('skill-levels', skillLevelController);
 defineRoutes('skills', skillController);
 defineRoutes('qualifications', qualificationController);
