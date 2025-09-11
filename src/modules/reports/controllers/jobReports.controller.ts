@@ -71,7 +71,7 @@ export const getJobReports = async (req: Request, res: Response) => {
           descriptionUrl: true,
           jobSummary: true,
           isTestRequired: true,
-          openPositions: true,
+          totalPositions: true as any,
           isActive: true,
           createdAt: true,
           updatedAt: true,
@@ -198,7 +198,7 @@ export const getJobReports = async (req: Request, res: Response) => {
       country: job.country,
       jobType: job.jobType,
       customer: job.customer,
-      openPosition: job.openPositions || 0, // Number of open positions for this job
+      totalPosition: job.totalPositions || 0, // Number of total positions for this job
       employmentType: job.employmentType,
       currentStatus: job.currentStatus,
       
@@ -458,7 +458,7 @@ export const exportJobCsv = async (req: Request, res: Response) => {
         jobType: job.jobType?.name || '',
         customer: job.customer?.name || '',
         projects: projectNames,
-        openPositions: job.openPositions || 0,
+        totalPositions: job.totalPositions || 0,
         totalApplied: job._count.candidateJobs,
         currentStatus: job.currentStatus?.status || ''
       };
@@ -470,7 +470,7 @@ export const exportJobCsv = async (req: Request, res: Response) => {
       { label: 'Job Type', value: 'jobType' },
       { label: 'Customer', value: 'customer' },
       { label: 'Project', value: 'projects' },
-      { label: 'Open Position', value: 'openPositions' },
+      { label: 'Total Position', value: 'totalPositions' },
       { label: 'Total Candidate', value: 'totalApplied' },
       { label: 'Status', value: 'currentStatus' }
     ];

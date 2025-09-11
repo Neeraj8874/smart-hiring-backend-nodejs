@@ -142,7 +142,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
           description: cj.job.description,
           jobSummary: cj.job.jobSummary,
           isTestRequired: cj.job.isTestRequired,
-          openPositions: cj.job.openPositions,
+          totalPositions: cj.job.totalPositions,
           isActive: cj.job.isActive,
           createdAt: cj.job.createdAt,
           updatedAt: cj.job.updatedAt,
