@@ -113,7 +113,7 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
     department: job.department?.name ?? '',
     domain: job.domain?.name ?? '',
     benefitsPerks: job.benefitsPerks?.name ?? '',
-    openPositions: job.openPositions ?? 1,
+    totalPositions: (job as any).totalPositions ?? 1,
     keyResp: job.keyResp ?? [],
     skills: skillGroups,
     additionalRequirements: {

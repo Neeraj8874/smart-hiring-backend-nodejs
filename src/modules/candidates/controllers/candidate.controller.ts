@@ -222,40 +222,42 @@ export const getAllCandidates = async (req: Request, res: Response) => {
               createdAt: true,
               updatedAt: true,
             },
-            orderBy: { createdAt: 'desc' },
           },
         },
       }),
       prisma.candidateJob.count({ where: candidateJobWhere }),
     ]);
 
-    const candidates = candidateJobs.map(candidateJob => ({
-      candidateJobId: candidateJob.id,
-      status: candidateJob.currentStatus?.status || 'APPLIED',
-      testLink: candidateJob.testLink,
-      testSentAt: candidateJob.testSentAt,
-      testCompletedAt: candidateJob.testCompletedAt,
-      appliedAt: candidateJob.createdAt,
-      updatedAt: candidateJob.updatedAt,
-      candidate: candidateJob.candidate,
-      job: {
-        ...candidateJob.job,
-        skills: candidateJob.job?.jobSkills?.map((js: any) => ({
-          id: js.skill.id,
-          name: js.skill.name,
-          type: js.type,
-          level: js.skillLevel,
-        })) || [],
-        qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map((jdq: any) => ({
-          id: jdq.qualification.id,
-          name: jdq.qualification.name,
-        })) || [],
-      },
-      resumes: candidateJob.resumes,
-      testReports: candidateJob.testReports,
-      latestTestScore: candidateJob.testReports?.[0]?.score ?? null,
-      latestTestPassed: candidateJob.testReports?.[0]?.passed ?? null,
-    }));
+    const candidates = candidateJobs.map(candidateJob => {
+      const cj = candidateJob as any;
+      return {
+        candidateJobId: cj.id,
+        status: cj.currentStatus?.status || 'APPLIED',
+        testLink: cj.testLink,
+        testSentAt: cj.testSentAt,
+        testCompletedAt: cj.testCompletedAt,
+        appliedAt: cj.createdAt,
+        updatedAt: cj.updatedAt,
+        candidate: cj.candidate,
+        job: {
+          ...cj.job,
+          skills: cj.job?.jobSkills?.map((js: any) => ({
+            id: js.skill.id,
+            name: js.skill.name,
+            type: js.type,
+            level: js.skillLevel,
+          })) || [],
+          qualifications: cj.job?.jobDetails?.jobDetailQualifications?.map((jdq: any) => ({
+            id: jdq.qualification.id,
+            name: jdq.qualification.name,
+          })) || [],
+        },
+        resumes: cj.resumes,
+        testReports: cj.testReports,
+        latestTestScore: cj.testReports?.[0]?.score ?? null,
+        latestTestPassed: cj.testReports?.[0]?.passed ?? null,
+      };
+    });
 
     successResponse(res, {
       page: pageNumber,
@@ -502,10 +504,6 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
             passed: true,
             createdAt: true,
           },
-          orderBy: {
-            createdAt: 'desc',
-          },
-          take: 1, // Get only the latest test report
         },
       },
       orderBy: {
@@ -515,10 +513,11 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
 
     // Transform data for CSV export
     const csvData = candidateJobs.map(candidateJob => {
-      const candidate = candidateJob.candidate;
-      const job = candidateJob.job;
-      const latestResume = candidateJob.resumes?.[0];
-      const latestTestReport = candidateJob.testReports?.[0];
+      const cj = candidateJob as any;
+      const candidate = cj.candidate;
+      const job = cj.job;
+      const latestResume = cj.resumes?.[0];
+      const latestTestReport = cj.testReports?.[0];
 
       // Extract skills information
       const primarySkills = job?.jobSkills
@@ -555,11 +554,11 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
         phone: candidate.phone ?? '',
 
         // Application Information
-        applicationStatus: candidateJob.currentStatus?.status || 'APPLIED',
-        appliedAt: candidateJob.createdAt.toISOString(),
-        testLink: candidateJob.testLink ?? '',
-        testSentAt: candidateJob.testSentAt?.toISOString() ?? '',
-        testCompletedAt: candidateJob.testCompletedAt?.toISOString() ?? '',
+        applicationStatus: cj.currentStatus?.status || 'APPLIED',
+        appliedAt: cj.createdAt.toISOString(),
+        testLink: cj.testLink ?? '',
+        testSentAt: cj.testSentAt?.toISOString() ?? '',
+        testCompletedAt: cj.testCompletedAt?.toISOString() ?? '',
 
         // Job Information
         jobId: job?.id ?? '',
@@ -1206,7 +1205,6 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
               createdAt: true,
               updatedAt: true,
             },
-            orderBy: { createdAt: 'desc' },
           },
         },
       }),
@@ -1243,27 +1241,28 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
 
     // 📊 Enhanced candidate mapping based on actual schema
     const candidates = candidateJobs.map(candidateJob => {
-      const latestTestReport = candidateJob.testReports?.[0];
-      const latestResume = candidateJob.resumes?.[0];
+      const cj = candidateJob as any;
+      const latestTestReport = cj.testReports?.[0];
+      const latestResume = cj.resumes?.[0];
 
       return {
-        candidateJobId: candidateJob.id,
-        status: candidateJob.currentStatus?.status || 'APPLIED',
-        testLink: candidateJob.testLink,
-        testSentAt: candidateJob.testSentAt,
-        testCompletedAt: candidateJob.testCompletedAt,
-        appliedAt: candidateJob.createdAt,
-        updatedAt: candidateJob.updatedAt,
+        candidateJobId: cj.id,
+        status: cj.currentStatus?.status || 'APPLIED',
+        testLink: cj.testLink,
+        testSentAt: cj.testSentAt,
+        testCompletedAt: cj.testCompletedAt,
+        appliedAt: cj.createdAt,
+        updatedAt: cj.updatedAt,
 
-        candidate: candidateJob.candidate ? {
-          ...candidateJob.candidate,
-          fullName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`.trim(),
+        candidate: cj.candidate ? {
+          ...cj.candidate,
+          fullName: `${cj.candidate.firstName} ${cj.candidate.lastName}`.trim(),
         } : null,
 
-        job: candidateJob.job ? {
-          ...candidateJob.job,
+        job: cj.job ? {
+          ...cj.job,
           // Transform skills based on actual schema
-          skills: candidateJob.job?.jobSkills?.map((js: any) => ({
+          skills: cj.job?.jobSkills?.map((js: any) => ({
             id: js.skill.id,
             name: js.skill.name,
             type: js.type, // PRIMARY or SECONDARY
@@ -1279,40 +1278,40 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
           })) || [],
 
           // Transform qualifications based on actual schema
-          qualifications: candidateJob.job?.jobDetails?.jobDetailQualifications?.map((jdq: any) => ({
+          qualifications: cj.job?.jobDetails?.jobDetailQualifications?.map((jdq: any) => ({
             id: jdq.qualification.id,
             name: jdq.qualification.name,
             isActive: jdq.qualification.isActive,
           })) || [],
 
           // Salary range from jobDetails
-          salaryRange: candidateJob.job?.jobDetails ? {
-            min: candidateJob.job.jobDetails.minSalary,
-            max: candidateJob.job.jobDetails.maxSalary,
-            currency: candidateJob.job.country?.currency,
-            currencySymbol: candidateJob.job.country?.currencySymbol,
-            formatted: candidateJob.job.jobDetails.minSalary && candidateJob.job.jobDetails.maxSalary
-              ? `${candidateJob.job.country?.currencySymbol || ''}${candidateJob.job.jobDetails.minSalary} - ${candidateJob.job.country?.currencySymbol || ''}${candidateJob.job.jobDetails.maxSalary}`
+          salaryRange: cj.job?.jobDetails ? {
+            min: cj.job.jobDetails.minSalary,
+            max: cj.job.jobDetails.maxSalary,
+            currency: cj.job.country?.currency,
+            currencySymbol: cj.job.country?.currencySymbol,
+            formatted: cj.job.jobDetails.minSalary && cj.job.jobDetails.maxSalary
+              ? `${cj.job.country?.currencySymbol || ''}${cj.job.jobDetails.minSalary} - ${cj.job.country?.currencySymbol || ''}${cj.job.jobDetails.maxSalary}`
               : null,
           } : null,
         } : null,
 
-        resumes: candidateJob.resumes || [],
-        testReports: candidateJob.testReports || [],
+        resumes: cj.resumes || [],
+        testReports: cj.testReports || [],
 
         // Computed fields
         latestTestScore: latestTestReport?.score ?? null,
         latestTestPassed: latestTestReport?.passed ?? null,
-        hasResume: (candidateJob.resumes?.length || 0) > 0,
-        hasTestReport: (candidateJob.testReports?.length || 0) > 0,
+        hasResume: (cj.resumes?.length || 0) > 0,
+        hasTestReport: (cj.testReports?.length || 0) > 0,
         latestResumeDate: latestResume?.uploadedAt ?? null,
-        daysSinceApplied: Math.floor((Date.now() - new Date(candidateJob.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
+        daysSinceApplied: Math.floor((Date.now() - new Date(cj.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
 
         // Test requirement info
-        isTestRequired: candidateJob.job?.isTestRequired ?? false,
-        testStatus: candidateJob.testSentAt && candidateJob.testCompletedAt ? 'completed' :
-          candidateJob.testSentAt ? 'sent' :
-            candidateJob.job?.isTestRequired ? 'pending' : 'not_required',
+        isTestRequired: cj.job?.isTestRequired ?? false,
+        testStatus: cj.testSentAt && cj.testCompletedAt ? 'completed' :
+          cj.testSentAt ? 'sent' :
+            cj.job?.isTestRequired ? 'pending' : 'not_required',
       };
     });
 
@@ -1428,6 +1427,10 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         customer: true,
         employmentType: true,
         currentStatus: true,
+        seniorityLevel: true,
+        department: true,
+        domain: true,
+        benefitsPerks: true,
       }
     });
 
@@ -1572,7 +1575,6 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
               uploadedAt: true,
               parsedData: true,
             },
-            orderBy: { uploadedAt: 'desc' }
           },
           testReports: {
             where: { isActive: true },
@@ -1583,7 +1585,6 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
               reportData: true,
               createdAt: true,
             },
-            orderBy: { createdAt: 'desc' }
           },
         }
       }),
@@ -1592,22 +1593,23 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
 
     // Process candidates with computed fields
     const candidates = candidateJobs.map(candidateJob => {
-      const latestResume = candidateJob.resumes[0];
-      const latestTestReport = candidateJob.testReports[0];
+      const cj = candidateJob as any;
+      const latestResume = cj.resumes && cj.resumes.length > 0 ? cj.resumes[0] : null;
+      const latestTestReport = cj.testReports && cj.testReports.length > 0 ? cj.testReports[0] : null;
 
       return {
-        id: candidateJob.id,
-        candidateId: candidateJob.candidate.id,
-        firstName: candidateJob.candidate.firstName,
-        lastName: candidateJob.candidate.lastName,
-        email: candidateJob.candidate.email,
-        phone: candidateJob.candidate.phone,
-        status: candidateJob.currentStatus?.status || 'APPLIED',
-        testLink: candidateJob.testLink,
-        testSentAt: candidateJob.testSentAt,
-        testCompletedAt: candidateJob.testCompletedAt,
-        appliedAt: candidateJob.createdAt,
-        updatedAt: candidateJob.updatedAt,
+        id: cj.id,
+        candidateId: cj.candidate.id,
+        firstName: cj.candidate.firstName,
+        lastName: cj.candidate.lastName,
+        email: cj.candidate.email,
+        phone: cj.candidate.phone,
+        status: cj.currentStatus?.status || 'APPLIED',
+        testLink: cj.testLink,
+        testSentAt: cj.testSentAt,
+        testCompletedAt: cj.testCompletedAt,
+        appliedAt: cj.createdAt,
+        updatedAt: cj.updatedAt,
 
         // Job information
         job: {
@@ -1622,10 +1624,14 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
           customer: job.customer,
           employmentType: job.employmentType,
           currentStatus: job.currentStatus,
+          seniorityLevel: job.seniorityLevel,
+          department: job.department,
+          domain: job.domain,
+          benefitsPerks: job.benefitsPerks,
         },
 
         // Resume information
-        resumes: candidateJob.resumes,
+        resumes: cj.resumes,
         latestResume: latestResume ? {
           id: latestResume.id,
           resumeUrl: latestResume.resumeUrl,
@@ -1634,7 +1640,7 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         } : null,
 
         // Test information
-        testReports: candidateJob.testReports,
+        testReports: cj.testReports,
         latestTestReport: latestTestReport ? {
           id: latestTestReport.id,
           score: latestTestReport.score,
@@ -1646,14 +1652,14 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         // Computed fields
         latestTestScore: latestTestReport?.score ?? null,
         latestTestPassed: latestTestReport?.passed ?? null,
-        hasResume: candidateJob.resumes.length > 0,
-        hasTestReport: candidateJob.testReports.length > 0,
+        hasResume: cj.resumes && cj.resumes.length > 0,
+        hasTestReport: cj.testReports && cj.testReports.length > 0,
         latestResumeDate: latestResume?.uploadedAt ?? null,
-        daysSinceApplied: Math.floor((Date.now() - new Date(candidateJob.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
+        daysSinceApplied: Math.floor((Date.now() - new Date(cj.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
 
         // Test status
-        testStatus: candidateJob.testSentAt && candidateJob.testCompletedAt ? 'completed' :
-          candidateJob.testSentAt ? 'sent' :
+        testStatus: cj.testSentAt && cj.testCompletedAt ? 'completed' :
+          cj.testSentAt ? 'sent' :
             job.isTestRequired ? 'pending' : 'not_required',
       };
     });
@@ -1695,6 +1701,10 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         customer: job.customer,
         employmentType: job.employmentType,
         currentStatus: job.currentStatus,
+        seniorityLevel: job.seniorityLevel,
+        department: job.department,
+        domain: job.domain,
+        benefitsPerks: job.benefitsPerks,
       },
       pagination: {
         page: pageNumber,

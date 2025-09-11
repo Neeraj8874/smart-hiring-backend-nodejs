@@ -89,7 +89,7 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
 
     // Check if all required offer letters are uploaded for this job
     const job = candidateJob.job;
-    const openPositions = job.openPositions || 1;
+    const totalPositions = (job as any).totalPositions || 1;
     
     // Get current job status for debugging
     const jobWithStatus = await prisma.job.findUnique({
@@ -109,10 +109,10 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
       },
     });
 
-    console.log(`Debug - Job ${job.jobId}: openPositions=${openPositions}, uploadedCount=${uploadedOfferLettersCount}`);
+    console.log(`Debug - Job ${job.jobId}: totalPositions=${totalPositions}, uploadedCount=${uploadedOfferLettersCount}`);
 
     // If all required offer letters are uploaded, close the job
-    if (uploadedOfferLettersCount >= openPositions) {
+    if (uploadedOfferLettersCount >= totalPositions) {
       // Check if job is already closed
       const currentStatus = jobWithStatus?.currentStatus?.status;
       if (currentStatus === 'CLOSED') {
@@ -144,7 +144,7 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
             },
           });
 
-          console.log(`✅ Job ${job.jobId} automatically closed - all ${openPositions} offer letters uploaded`);
+          console.log(`✅ Job ${job.jobId} automatically closed - all ${totalPositions} offer letters uploaded`);
         } catch (statusError) {
           console.error('Error updating job status:', statusError);
         }
@@ -153,7 +153,7 @@ export const uploadSignedOfferLetters = async (req: Request, res: Response) => {
       }
       }
     } else {
-      console.log(`Job ${job.jobId} not closed yet - need ${openPositions} offer letters, have ${uploadedOfferLettersCount}`);
+      console.log(`Job ${job.jobId} not closed yet - need ${totalPositions} offer letters, have ${uploadedOfferLettersCount}`);
     }
 
     // Update CandidateJob status to OFFER_ACCEPTED
@@ -263,7 +263,7 @@ export const uploadSignedOfferLettersByCandidateJobId = async (req: Request, res
 
     // Check if all required offer letters are uploaded for this job
     const job = candidateJob.job;
-    const openPositions = job.openPositions || 1;
+    const totalPositions = (job as any).totalPositions || 1;
     
     // Get current job status for debugging
     const jobWithStatus = await prisma.job.findUnique({
@@ -283,10 +283,10 @@ export const uploadSignedOfferLettersByCandidateJobId = async (req: Request, res
       },
     });
 
-    console.log(`Debug - Job ${job.jobId}: openPositions=${openPositions}, uploadedCount=${uploadedOfferLettersCount}`);
+    console.log(`Debug - Job ${job.jobId}: totalPositions=${totalPositions}, uploadedCount=${uploadedOfferLettersCount}`);
 
     // If all required offer letters are uploaded, close the job
-    if (uploadedOfferLettersCount >= openPositions) {
+    if (uploadedOfferLettersCount >= totalPositions) {
       // Check if job is already closed
       const currentStatus = jobWithStatus?.currentStatus?.status;
       if (currentStatus === 'CLOSED') {
@@ -318,7 +318,7 @@ export const uploadSignedOfferLettersByCandidateJobId = async (req: Request, res
             },
           });
 
-          console.log(`✅ Job ${job.jobId} automatically closed - all ${openPositions} offer letters uploaded`);
+          console.log(`✅ Job ${job.jobId} automatically closed - all ${totalPositions} offer letters uploaded`);
         } catch (statusError) {
           console.error('Error updating job status:', statusError);
         }
@@ -327,7 +327,7 @@ export const uploadSignedOfferLettersByCandidateJobId = async (req: Request, res
       }
       }
     } else {
-      console.log(`Job ${job.jobId} not closed yet - need ${openPositions} offer letters, have ${uploadedOfferLettersCount}`);
+      console.log(`Job ${job.jobId} not closed yet - need ${totalPositions} offer letters, have ${uploadedOfferLettersCount}`);
     }
 
     // Update CandidateJob status to OFFER_ACCEPTED
