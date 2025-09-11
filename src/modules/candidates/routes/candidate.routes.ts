@@ -7,7 +7,7 @@ import { HTTP_STATUS } from '../../../constants/statusCodes';
 import multer from 'multer';
 import { uploadResumes } from '../controllers/candidateResume.controller';
 import { getCandidateMettlResultForJob, getTestStatus, sendTestLinksToMultipleCandidates, sendTestToSelectedCandidates } from '../controllers/candidateTest.controller';
-import { uploadSignedOfferLetters } from '../controllers/candidateOfferLetter.controller';
+import { uploadSignedOfferLetters, uploadSignedOfferLettersByCandidateJobId } from '../controllers/candidateOfferLetter.controller';
 import { uploadSignedOfferLetter } from '../../../middleware/multerMiddleware/multerSignedOfferLetter';
 
 const router = Router();
@@ -38,10 +38,18 @@ router.post('/resumes/upload/:id', (req, res, next) => {
 // Test Links APIs
 router.post("/send-email/testLinks", verifyToken, sendTestLinksToMultipleCandidates);
 router.get("/status/:jobId", verifyToken, getTestStatus);
-router.post('/upload/offerLetter/:candidateId',
+// Upload offer letter by candidateId and jobId
+router.post('/upload/offerLetter/:candidateId/:jobId',
   verifyToken,
   uploadSignedOfferLetter.single('signedOfferLetter'),
   uploadSignedOfferLetters
+);
+
+// Alternative: Upload offer letter by candidateJobId directly
+router.post('/upload/offerLetter/candidateJob/:candidateJobId',
+  verifyToken,
+  uploadSignedOfferLetter.single('signedOfferLetter'),
+  uploadSignedOfferLettersByCandidateJobId
 );
 
 // Update CandidateJob status
