@@ -10,7 +10,6 @@ type CrudModelName =
   | 'country' 
   | 'customer' 
   | 'employmentType' 
-  | 'workingCondition' 
   | 'skillLevel' 
   | 'skill' 
   | 'qualification' 
@@ -460,7 +459,6 @@ export const jobTypeController = createMetaHandlers('jobType');
 export const countryController = createMetaHandlers('country');
 export const customerController = createMetaHandlers('customer');
 export const employmentTypeController = createMetaHandlers('employmentType');
-export const workingConditionController = createMetaHandlers('workingCondition');
 export const skillLevelController = createMetaHandlers('skillLevel');
 export const skillController = createMetaHandlers('skill');
 export const qualificationController = createMetaHandlers('qualification');

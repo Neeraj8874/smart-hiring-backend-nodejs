@@ -167,7 +167,6 @@ export const getAllCandidates = async (req: Request, res: Response) => {
               country: { select: { id: true, name: true, currency: true, currencySymbol: true } },
               customer: { select: { id: true, name: true } },
               employmentType: { select: { id: true, name: true } },
-              workingCondition: { select: { id: true, name: true } },
               jobSkills: {
                 where: { isActive: true },
                 select: {
@@ -182,7 +181,6 @@ export const getAllCandidates = async (req: Request, res: Response) => {
                   id: true,
                   minSalary: true,
                   maxSalary: true,
-                  workingConditionNote: true,
                   jobDetailQualifications: {
                     where: { isActive: true },
                     select: {
@@ -431,11 +429,6 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
                 name: true,
               },
             },
-            workingCondition: {
-              select: {
-                name: true,
-              },
-            },
             jobSkills: {
               where: {
                 isActive: true,
@@ -460,7 +453,6 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
               select: {
                 minSalary: true,
                 maxSalary: true,
-                workingConditionNote: true,
                 jobDetailQualifications: {
                   where: {
                     isActive: true,
@@ -565,9 +557,7 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
         country: job?.country?.name ?? '',
         customer: job?.customer?.name ?? '',
         employmentType: job?.employmentType?.name ?? '',
-        workingCondition: job?.workingCondition?.name ?? '',
         salaryRange,
-        workingConditionNote: job?.jobDetails?.workingConditionNote ?? '',
 
         // Skills and Qualifications
         primarySkills,
@@ -616,9 +606,7 @@ export const exportCandidatesCsv = async (req: Request, res: Response) => {
       { label: 'Country', value: 'country' },
       { label: 'Project', value: 'customer' },
       { label: 'Employment Type', value: 'employmentType' },
-      { label: 'Working Condition', value: 'workingCondition' },
       { label: 'Salary Range', value: 'salaryRange' },
-      { label: 'Working Condition Note', value: 'workingConditionNote' },
 
       // Skills & Qualifications
       { label: 'Primary Skills', value: 'primarySkills' },
@@ -679,7 +667,6 @@ interface GetCandidatesRequest {
   jobTypeIds?: string[];
   skillIds?: string[];
   employmentTypeIds?: string[];
-  workingConditionIds?: string[];
   statuses?: string[];
   qualificationIds?: string[];
   skillLevelIds?: string[];
@@ -732,7 +719,6 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
       jobTypeIds = [],
       skillIds = [],
       employmentTypeIds = [],
-      workingConditionIds = [],
       statuses = [],
       qualificationIds = [],
       skillLevelIds = [],
@@ -813,7 +799,6 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
                   { country: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
                   { customer: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
                   { employmentType: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
-                  { workingCondition: { name: { contains: searchTerm.trim(), mode: 'insensitive' } } },
                   { description: { contains: searchTerm.trim(), mode: 'insensitive' } },
                   { jobSummary: { contains: searchTerm.trim(), mode: 'insensitive' } },
                   // Search in job skills
@@ -914,7 +899,6 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
       jobTypeIds.length > 0 ||
       skillIds.length > 0 ||
       employmentTypeIds.length > 0 ||
-      workingConditionIds.length > 0 ||
       qualificationIds.length > 0 ||
       skillLevelIds.length > 0 ||
       skillTypes.length > 0 ||
@@ -949,10 +933,6 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
 
       if (employmentTypeIds.length > 0) {
         candidateJobWhere.job.employmentTypeId = { in: employmentTypeIds };
-      }
-
-      if (workingConditionIds.length > 0) {
-        candidateJobWhere.job.workingConditionId = { in: workingConditionIds };
       }
 
       if (isTestRequired !== undefined) {
@@ -1027,7 +1007,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
     const validSortFields = [
       'firstName', 'lastName', 'email', 'status', 'createdAt', 'updatedAt',
       'testSentAt', 'testCompletedAt', 'country', 'jobRole', 'jobType', 'customer',
-      'employmentType', 'workingCondition', 'minSalary', 'maxSalary'
+      'employmentType', 'minSalary', 'maxSalary'
     ];
 
     const safeSortBy = validSortFields.includes(sortBy) ? sortBy : 'createdAt';
@@ -1061,9 +1041,6 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
         break;
       case 'employmentType':
         orderBy = { job: { employmentType: { name: safeOrder } } };
-        break;
-      case 'workingCondition':
-        orderBy = { job: { workingCondition: { name: safeOrder } } };
         break;
       case 'minSalary':
       case 'maxSalary':
@@ -1146,13 +1123,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
                   isActive: true,
                 }
               },
-              workingCondition: {
-                select: {
-                  id: true,
-                  name: true,
-                  isActive: true,
-                }
-              },
+
               // Job skills with proper relations
               jobSkills: {
                 where: { isActive: true },
@@ -1184,7 +1155,6 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
                   id: true,
                   minSalary: true,
                   maxSalary: true,
-                  workingConditionNote: true,
                   isActive: true,
                   // Job detail qualifications
                   jobDetailQualifications: {
@@ -1354,7 +1324,6 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
         jobTypeIds: jobTypeIds || [],
         skillIds: skillIds || [],
         employmentTypeIds: employmentTypeIds || [],
-        workingConditionIds: workingConditionIds || [],
         statuses: statuses || [],
         qualificationIds: qualificationIds || [],
         skillLevelIds: skillLevelIds || [],
@@ -1446,7 +1415,6 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         country: true,
         customer: true,
         employmentType: true,
-        workingCondition: true,
         currentStatus: true,
       }
     });
@@ -1574,7 +1542,6 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
               country: { select: { id: true, name: true } },
               customer: { select: { id: true, name: true } },
               employmentType: { select: { id: true, name: true } },
-              workingCondition: { select: { id: true, name: true } },
               currentStatus: { select: { id: true, status: true } },
             },
           },
@@ -1635,7 +1602,6 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
           country: job.country,
           customer: job.customer,
           employmentType: job.employmentType,
-          workingCondition: job.workingCondition,
           currentStatus: job.currentStatus,
         },
 
@@ -1709,7 +1675,6 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         country: job.country,
         customer: job.customer,
         employmentType: job.employmentType,
-        workingCondition: job.workingCondition,
         currentStatus: job.currentStatus,
       },
       pagination: {

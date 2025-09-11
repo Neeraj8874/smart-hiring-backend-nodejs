@@ -107,12 +107,6 @@ export const getJobReports = async (req: Request, res: Response) => {
               name: true
             }
           },
-          workingCondition: {
-            select: {
-              id: true,
-              name: true
-            }
-          },
           currentStatus: {
             select: {
               id: true,
@@ -126,7 +120,6 @@ export const getJobReports = async (req: Request, res: Response) => {
             select: {
               minSalary: true,
               maxSalary: true,
-              workingConditionNote: true,
               jobDetailQualifications: {
                 select: {
                   qualification: {
@@ -199,14 +192,12 @@ export const getJobReports = async (req: Request, res: Response) => {
       customer: job.customer,
       openPosition: job.openPositions || 0, // Number of open positions for this job
       employmentType: job.employmentType,
-      workingCondition: job.workingCondition,
       currentStatus: job.currentStatus,
       
       // Details
       salary: job.jobDetails ? {
         minSalary: job.jobDetails.minSalary,
         maxSalary: job.jobDetails.maxSalary,
-        workingConditionNote: job.jobDetails.workingConditionNote
       } : null,
       
       qualifications: job.jobDetails?.jobDetailQualifications.map((q:any) => q.qualification) || [],
@@ -256,7 +247,6 @@ export const exportJobCsv = async (req: Request, res: Response) => {
       status,
       skillIds,
       employmentTypeId,
-      workingConditionId,
       minSalary,
       maxSalary,
       qualificationIds,
@@ -303,7 +293,6 @@ export const exportJobCsv = async (req: Request, res: Response) => {
     if (countryId) whereClause.countryId = countryId as string;
     if (customerId) whereClause.customerId = customerId as string;
     if (employmentTypeId) whereClause.employmentTypeId = employmentTypeId as string;
-    if (workingConditionId) whereClause.workingConditionId = workingConditionId as string;
     if (isTestRequired !== undefined) whereClause.isTestRequired = isTestRequired === 'true';
 
     if (status) {
@@ -386,12 +375,6 @@ export const exportJobCsv = async (req: Request, res: Response) => {
             name: true
           }
         },
-        workingCondition: {
-          select: {
-            id: true,
-            name: true
-          }
-        },
         currentStatus: {
           select: {
             id: true,
@@ -403,7 +386,6 @@ export const exportJobCsv = async (req: Request, res: Response) => {
           select: {
             minSalary: true,
             maxSalary: true,
-            workingConditionNote: true,
             jobDetailQualifications: {
               select: {
                 qualification: {

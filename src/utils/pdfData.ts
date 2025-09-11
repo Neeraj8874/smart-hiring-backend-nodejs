@@ -18,7 +18,6 @@ export type JobDetailsJson = {
   customer: string;
   jobType: string;
   employmentType?: string;
-  workingCondition?: string;
   skills: {
     primary: SkillInfo[];
     secondary: SkillInfo[];
@@ -57,7 +56,6 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
         },
       },
       employmentType: true,
-      workingCondition: true,
       seniorityLevel: true,
       department: true,
       domain: true,
@@ -111,7 +109,6 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
     customer: job.customer?.name ?? '',
     jobType: job.jobType.name,
     employmentType: job.employmentType?.name ?? '',
-    workingCondition: job.workingCondition?.name ?? '',
     seniorityLevel: job.seniorityLevel?.name ?? '',
     department: job.department?.name ?? '',
     domain: job.domain?.name ?? '',
@@ -146,7 +143,6 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
       country: data.country,
       jobType: data.jobType,
       employmentType: data.employmentType ?? '',
-      workingCondition: data.workingCondition ?? '',
       jobSummary: data.staticDetails.jobSummary ?? '',
       whyJoinUs,
       qualifications: data.additionalRequirements.qualifications,

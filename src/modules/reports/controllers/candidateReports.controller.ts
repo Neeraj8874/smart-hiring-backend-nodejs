@@ -94,7 +94,6 @@ export const getAllCandidates = async (req: Request, res: Response) => {
                     }
                   },
                   employmentType: true,
-                  workingCondition: true,
                   currentStatus: true
                 }
               },
@@ -153,7 +152,6 @@ export const getAllCandidates = async (req: Request, res: Response) => {
           jobType: cj.job.jobType,
           customer: cj.job.customer,
           employmentType: cj.job.employmentType,
-          workingCondition: cj.job.workingCondition,
           currentStatus: cj.job.currentStatus
         },
         currentStatus: cj.currentStatus || null,
