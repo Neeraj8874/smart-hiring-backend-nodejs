@@ -28,18 +28,19 @@ export const getAllCandidates = async (req: Request, res: Response) => {
     const whereClause: any = {};
 
     if (search) {
-      whereClause.OR = [
+      const searchTerm = search as string;
+      const searchConditions = [
         // Search by candidate name
-        { firstName: { contains: search as string, mode: 'insensitive' } },
-        { lastName: { contains: search as string, mode: 'insensitive' } },
-        { email: { contains: search as string, mode: 'insensitive' } },
+        { firstName: { contains: searchTerm, mode: 'insensitive' } },
+        { lastName: { contains: searchTerm, mode: 'insensitive' } },
+        { email: { contains: searchTerm, mode: 'insensitive' } },
         // Search by customer name through candidateJobs
         {
           candidateJobs: {
             some: {
               job: {
                 customer: {
-                  name: { contains: search as string, mode: 'insensitive' }
+                  name: { contains: searchTerm, mode: 'insensitive' }
                 }
               }
             }
@@ -53,7 +54,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
                 customer: {
                   projects: {
                     some: {
-                      name: { contains: search as string, mode: 'insensitive' }
+                      name: { contains: searchTerm, mode: 'insensitive' }
                     }
                   }
                 }
@@ -61,19 +62,52 @@ export const getAllCandidates = async (req: Request, res: Response) => {
             }
           }
         },
-        // Search by candidate job status
+        // Job Type name
         {
           candidateJobs: {
             some: {
-              statuses: {
-                some: {
-                  status: search as any // Must match CandidateJobStatusValue enum
+              job: {
+                jobType: {
+                  is: {
+                    name: { contains: searchTerm, mode: 'insensitive' }
+                  }
                 }
               }
             }
           }
         }
       ];
+
+      // Only add status search if the search term matches a valid enum value
+      const validStatuses = ['APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED', 'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 'ON_HOLD', 'CLOSED'];
+      if (validStatuses.includes(searchTerm.toUpperCase())) {
+        searchConditions.push({
+          candidateJobs: {
+            some: {
+              currentStatus: {
+                is: {
+                  status: searchTerm.toUpperCase() as any
+                }
+              }
+            }
+          }
+        } as any);
+      }
+      whereClause.OR = searchConditions;
+    }
+
+    // Build candidateJobs filter based on search term
+    let candidateJobsFilter: any = {};
+    if (search) {
+      const searchTerm = search as string;
+      const validStatuses = ['APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED', 'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 'ON_HOLD', 'CLOSED'];
+      if (validStatuses.includes(searchTerm.toUpperCase())) {
+        candidateJobsFilter.currentStatus = {
+          is: {
+            status: searchTerm.toUpperCase() as any
+          }
+        };
+      }
     }
 
     // Fetch candidates with selected details
@@ -82,6 +116,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
         where: whereClause,
         include: {
           candidateJobs: {
+            where: candidateJobsFilter,
             include: {
               job: {
                 include: {
@@ -98,7 +133,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
                 }
               },
               currentStatus: true,
-              statuses: true,
+              // statuses: true,
               resumes: true,
               testReports: true,
               offerLetters: true
@@ -155,8 +190,12 @@ export const getAllCandidates = async (req: Request, res: Response) => {
           currentStatus: cj.job.currentStatus
         },
         currentStatus: cj.currentStatus || null,
-        statuses: cj.statuses || [],
-        resumes: cj.resumes || [],
+        // statuses: cj.statuses || [],
+        resumes: cj.resumes.map((r: any) => ({
+          resumeUrl: r.resumeUrl,
+          skill: r.parsedData?.skill || [],
+          isActive: r.isActive
+        })),
         testReports: cj.testReports.map((tr: any) => ({
           id: tr.id,
           candidateJobId: tr.candidateJobId,
@@ -169,7 +208,6 @@ export const getAllCandidates = async (req: Request, res: Response) => {
         })),
         offerLetters: cj.offerLetters || []
       })),
-      status: 'APPLIED' // Default status for backward compatibility
     }));
 
     const totalPages = Math.ceil(totalCount / limitNum);
@@ -183,7 +221,6 @@ export const getAllCandidates = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
-    console.error("Error in getAllCandidates:", error);
     return errorResponse(
       res,
       {},
@@ -274,7 +311,17 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
           include: {
             job: {
               include: {
+                jobRole: {
+                  select: {
+                    name: true
+                  }
+                },
                 jobType: {
+                  select: {
+                    name: true
+                  }
+                },
+                country: {
                   select: {
                     name: true
                   }
@@ -288,12 +335,65 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
                       }
                     }
                   }
+                },
+                employmentType: {
+                  select: {
+                    name: true
+                  }
+                },
+                workingCondition: {
+                  select: {
+                    name: true
+                  }
+                },
+                jobDetails: {
+                  select: {
+                    minSalary: true,
+                    maxSalary: true,
+                    jobDetailQualifications: {
+                      select: {
+                        qualification: {
+                          select: {
+                            name: true
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                jobSkills: {
+                  select: {
+                    type: true,
+                    skill: {
+                      select: {
+                        name: true
+                      }
+                    }
+                  }
                 }
               }
             },
             currentStatus: {
               select: {
                 status: true
+              }
+            },
+            testReports: {
+              select: {
+                score: true,
+                passed: true,
+                createdAt: true
+              },
+              orderBy: {
+                createdAt: 'desc'
+              }
+            },
+            resumes: {
+              select: {
+                uploadedAt: true
+              },
+              orderBy: {
+                uploadedAt: 'desc'
               }
             }
           }
@@ -302,36 +402,158 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
       orderBy: { createdAt: 'desc' }
     });
 
-    // Transform data for CSV export - Only include required fields
+    // Transform data for CSV export - Comprehensive candidate data
     const csvData = candidates
-      .filter((candidate: any) => candidate.candidateJobs.length > 0) // Only candidates with job applications
+      .filter((candidate: any) => candidate.candidateJobs && candidate.candidateJobs.length > 0) // Only candidates with job applications
       .flatMap((candidate: any) => 
         candidate.candidateJobs.map((candidateJob: any) => {
+          try {
           // Get project names
           const projectNames = candidateJob.job.customer?.projects
-            ?.map((project:any) => project.name)
+            ?.map((project: any) => project.name)
             ?.join(', ') || '';
 
+          // Get salary range
+          const salaryRange = candidateJob.job.jobDetails 
+            ? `${candidateJob.job.jobDetails.minSalary || 'N/A'} - ${candidateJob.job.jobDetails.maxSalary || 'N/A'}`
+            : 'N/A';
+
+          // Get qualifications
+          const qualifications = candidateJob.job.jobDetails?.jobDetailQualifications
+            ?.map((q: any) => q.qualification.name)
+            ?.join(', ') || '';
+
+          // Get primary skills
+          const primarySkills = candidateJob.job.jobSkills
+            ?.filter((js: any) => js.type === 'PRIMARY')
+            ?.map((js: any) => js.skill.name)
+            ?.join(', ') || '';
+
+          // Get secondary skills
+          const secondarySkills = candidateJob.job.jobSkills
+            ?.filter((js: any) => js.type === 'SECONDARY')
+            ?.map((js: any) => js.skill.name)
+            ?.join(', ') || '';
+
+          // Get all skills
+          const allSkills = candidateJob.job.jobSkills
+            ?.map((js: any) => js.skill.name)
+            ?.join(', ') || '';
+
+          // Get latest test report
+          const latestTestReport = candidateJob.testReports && candidateJob.testReports.length > 0
+            ? candidateJob.testReports[candidateJob.testReports.length - 1] // Get the latest test report
+            : null;
+
+          // Get latest test score
+          const latestTestScore = latestTestReport?.score || '';
+
+          // Get latest test passed status
+          const latestTestPassed = latestTestReport?.passed !== null && latestTestReport?.passed !== undefined
+            ? (latestTestReport?.passed ? 'Yes' : 'No') 
+            : '';
+
+          // Get latest test date
+          const latestTestDate = latestTestReport?.createdAt 
+            ? new Date(latestTestReport.createdAt).toLocaleDateString('en-GB') // DD/MM/YYYY format
+            : '';
+
+          // Get resume uploaded date (latest resume)
+          const resumeUploadedAt = candidateJob.resumes && candidateJob.resumes.length > 0
+            ? new Date(candidateJob.resumes[candidateJob.resumes.length - 1]?.uploadedAt).toLocaleDateString('en-GB') // DD/MM/YYYY format
+            : '';
+
           return {
-            // Required columns for Candidate Reports CSV
-            candidateName: `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim() || 'Unknown Candidate',
+            // Required columns for comprehensive Candidate Reports CSV
+            firstName: candidate.firstName || '',
+            lastName: candidate.lastName || '',
+            fullName: `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim() || 'Unknown Candidate',
             email: candidate.email || '',
-            customer: candidateJob.job.customer?.name || '',
+            phone: candidate.phone || '',
+            applicationStatus: candidateJob.currentStatus?.status || 'APPLIED',
+            appliedAt: candidateJob.createdAt ? new Date(candidateJob.createdAt).toLocaleDateString('en-GB') : '', // DD/MM/YYYY format
+            testSentAt: candidateJob.testSentAt ? new Date(candidateJob.testSentAt).toLocaleDateString('en-GB') : '', // DD/MM/YYYY format
+            testCompletedAt: candidateJob.testCompletedAt ? new Date(candidateJob.testCompletedAt).toLocaleDateString('en-GB') : '', // DD/MM/YYYY format
+            jobRole: candidateJob.job.jobRole?.name || '',
+            jobType: candidateJob.job.jobType?.name || '',
+            country: candidateJob.job.country?.name || '',
             project: projectNames,
-            workType: candidateJob.job.jobType?.name || '',
-            testStatus: candidateJob.currentStatus?.status || 'APPLIED'
+            employmentType: candidateJob.job.employmentType?.name || '',
+            workingCondition: candidateJob.job.workingCondition?.name || '',
+            salaryRange: salaryRange,
+            primarySkills: primarySkills,
+            secondarySkills: secondarySkills,
+            allSkills: allSkills,
+            qualifications: qualifications,
+            resumeUploadedAt: resumeUploadedAt,
+            latestTestScore: latestTestScore,
+            latestTestPassed: latestTestPassed,
+            latestTestDate: latestTestDate,
+            candidateCreatedAt: candidate.createdAt ? new Date(candidate.createdAt).toLocaleDateString('en-GB') : '', // DD/MM/YYYY format
+            candidateUpdatedAt: candidate.updatedAt ? new Date(candidate.updatedAt).toLocaleDateString('en-GB') : '' // DD/MM/YYYY format
           };
+          } catch (error) {
+            // Return a minimal record to prevent CSV export failure
+            return {
+              firstName: candidate?.firstName || '',
+              lastName: candidate?.lastName || '',
+              fullName: `${candidate?.firstName || ''} ${candidate?.lastName || ''}`.trim() || 'Unknown Candidate',
+              email: candidate?.email || '',
+              phone: candidate?.phone || '',
+              applicationStatus: 'ERROR',
+              appliedAt: '',
+              testSentAt: '',
+              testCompletedAt: '',
+              jobRole: '',
+              jobType: '',
+              country: '',
+              project: '',
+              employmentType: '',
+              workingCondition: '',
+              salaryRange: '',
+              primarySkills: '',
+              secondarySkills: '',
+              allSkills: '',
+              qualifications: '',
+              resumeUploadedAt: '',
+              latestTestScore: '',
+              latestTestPassed: '',
+              latestTestDate: '',
+              candidateCreatedAt: '',
+              candidateUpdatedAt: ''
+            };
+          }
         })
       );
 
-    // Define CSV fields/columns - Only include required columns for Candidate Reports
+    // Define CSV fields/columns - Comprehensive Candidate Reports
     const fields = [
-      { label: 'Candidate Name', value: 'candidateName' },
+      { label: 'First Name', value: 'firstName' },
+      { label: 'Last Name', value: 'lastName' },
+      { label: 'Full Name', value: 'fullName' },
       { label: 'Email', value: 'email' },
-      { label: 'Customer', value: 'customer' },
+      { label: 'Phone', value: 'phone' },
+      { label: 'Application Status', value: 'applicationStatus' },
+      { label: 'Applied At', value: 'appliedAt' },
+      { label: 'Test Sent At', value: 'testSentAt' },
+      { label: 'Test Completed At', value: 'testCompletedAt' },
+      { label: 'Job Role', value: 'jobRole' },
+      { label: 'Job Type', value: 'jobType' },
+      { label: 'Country', value: 'country' },
       { label: 'Project', value: 'project' },
-      { label: 'WorkType', value: 'workType' },
-      { label: 'Test Status', value: 'testStatus' }
+      { label: 'Employment Type', value: 'employmentType' },
+      { label: 'Working Condition', value: 'workingCondition' },
+      { label: 'Salary Range', value: 'salaryRange' },
+      { label: 'Primary Skills', value: 'primarySkills' },
+      { label: 'Secondary Skills', value: 'secondarySkills' },
+      { label: 'All Skills', value: 'allSkills' },
+      { label: 'Qualifications', value: 'qualifications' },
+      { label: 'Resume Uploaded At', value: 'resumeUploadedAt' },
+      { label: 'Latest Test Score', value: 'latestTestScore' },
+      { label: 'Latest Test Passed', value: 'latestTestPassed' },
+      { label: 'Latest Test Date', value: 'latestTestDate' },
+      { label: 'Candidate Created At', value: 'candidateCreatedAt' },
+      { label: 'Candidate Updated At', value: 'candidateUpdatedAt' }
     ];
 
     // Generate CSV using json2csv Parser
@@ -350,7 +572,6 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
     res.send('\uFEFF' + csv);
 
   } catch (error) {
-    console.error('Error exporting candidates CSV:', error);
     errorResponse(res, error, 'CSV export failed');
   }
 };

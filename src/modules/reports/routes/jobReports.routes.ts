@@ -5,10 +5,10 @@ import { verifyToken, isSuperAdmin } from '../../../middleware/authMiddleware';
 const router = Router();
 
 // GET /api/reports/jobs
-router.get('/',verifyToken, getJobReports);
+router.get('/', verifyToken, getJobReports);
 
 // GET /api/reports/jobs/export
-router.get('/export',verifyToken, exportJobCsv);
+router.get('/export', verifyToken, exportJobCsv);
 
 export default router;
 

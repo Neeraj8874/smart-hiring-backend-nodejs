@@ -25,30 +25,37 @@ export const getJobReports = async (req: Request, res: Response) => {
     };
 
     if (search) {
-      whereClause.OR = [
+      const searchTerm = search as string;
+      const searchConditions = [
         // Search by Job Role
-        { jobRole: { name: { contains: search as string, mode: 'insensitive' } } },
+        { jobRole: { name: { contains: searchTerm, mode: 'insensitive' } } },
         // Search by Job Type
-        { jobType: { name: { contains: search as string, mode: 'insensitive' } } },
+        { jobType: { name: { contains: searchTerm, mode: 'insensitive' } } },
         // Search by Customer
-        { customer: { name: { contains: search as string, mode: 'insensitive' } } },
+        { customer: { name: { contains: searchTerm, mode: 'insensitive' } } },
         // Search by Project (through customer.projects)
         {
           customer: {
             projects: {
               some: {
-                name: { contains: search as string, mode: 'insensitive' }
+                name: { contains: searchTerm, mode: 'insensitive' }
               }
             }
           }
         },
-        // Search by Status
-        { currentStatus: { status: { contains: search as string, mode: 'insensitive' } } },
         // Search by Job ID
-        { jobId: { contains: search as string, mode: 'insensitive' } },
+        { jobId: { contains: searchTerm, mode: 'insensitive' } },
         // Search by Job Summary
-        { jobSummary: { contains: search as string, mode: 'insensitive' } }
+        { jobSummary: { contains: searchTerm, mode: 'insensitive' } }
       ];
+
+      // Only add status search if the search term matches a valid enum value
+      const validStatuses = ['DRAFT', 'OPEN', 'CLOSED', 'REOPEN'];
+      if (validStatuses.includes(searchTerm.toUpperCase())) {
+        searchConditions.push({ currentStatus: { status: searchTerm.toUpperCase() as any } } as any);
+      }
+
+      whereClause.OR = searchConditions;
     }
 
 
@@ -224,7 +231,6 @@ export const getJobReports = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
-    console.error('Error in getJobReports:', error);
     return errorResponse(
       res,
       {},
@@ -261,30 +267,37 @@ export const exportJobCsv = async (req: Request, res: Response) => {
 
     // Apply search filter
     if (search) {
-      whereClause.OR = [
+      const searchTerm = search as string;
+      const searchConditions = [
         // Search by Job Role
-        { jobRole: { name: { contains: search as string, mode: 'insensitive' } } },
+        { jobRole: { name: { contains: searchTerm, mode: 'insensitive' } } },
         // Search by Job Type
-        { jobType: { name: { contains: search as string, mode: 'insensitive' } } },
+        { jobType: { name: { contains: searchTerm, mode: 'insensitive' } } },
         // Search by Customer
-        { customer: { name: { contains: search as string, mode: 'insensitive' } } },
+        { customer: { name: { contains: searchTerm, mode: 'insensitive' } } },
         // Search by Project (through customer.projects)
         {
           customer: {
             projects: {
               some: {
-                name: { contains: search as string, mode: 'insensitive' }
+                name: { contains: searchTerm, mode: 'insensitive' }
               }
             }
           }
         },
-        // Search by Status
-        { currentStatus: { status: { contains: search as string, mode: 'insensitive' } } },
         // Search by Job ID
-        { jobId: { contains: search as string, mode: 'insensitive' } },
+        { jobId: { contains: searchTerm, mode: 'insensitive' } },
         // Search by Job Summary
-        { jobSummary: { contains: search as string, mode: 'insensitive' } }
+        { jobSummary: { contains: searchTerm, mode: 'insensitive' } }
       ];
+
+      // Only add status search if the search term matches a valid enum value
+      const validStatuses = ['DRAFT', 'OPEN', 'CLOSED', 'REOPEN'];
+      if (validStatuses.includes(searchTerm.toUpperCase())) {
+        searchConditions.push({ currentStatus: { status: searchTerm.toUpperCase() as any } } as any);
+      }
+
+      whereClause.OR = searchConditions;
     }
 
     // Apply other filters
@@ -429,34 +442,81 @@ export const exportJobCsv = async (req: Request, res: Response) => {
       ]
     });
 
-    // Transform data for CSV export - Only include required fields for Job Reports
-    const csvData = jobs.map((job:any) => {
+    // Transform data for CSV export - Comprehensive Job Reports
+    const csvData = jobs.map((job: any) => {
       // Get project names
       const projectNames = job.customer?.projects
-        ?.map((project:any) => project.name)
+        ?.map((project: any) => project.name)
+        ?.join(', ') || '';
+
+      // Get qualification names
+      const qualificationNames = job.jobDetails?.jobDetailQualifications
+        ?.map((q: any) => q.qualification.name)
+        ?.join(', ') || '';
+
+      // Get primary skills
+      const primarySkills = job.jobSkills
+        ?.filter((js: any) => js.type === 'PRIMARY')
+        ?.map((js: any) => js.skill.name)
+        ?.join(', ') || '';
+
+      // Get secondary skills
+      const secondarySkills = job.jobSkills
+        ?.filter((js: any) => js.type === 'SECONDARY')
+        ?.map((js: any) => js.skill.name)
         ?.join(', ') || '';
 
       return {
-        // Only include the required columns for Job Reports CSV
+        // Comprehensive columns for Job Reports CSV
+        jobId: job.jobId || '',
         jobRole: job.jobRole?.name || '',
         jobType: job.jobType?.name || '',
+        country: job.country?.name || '',
         customer: job.customer?.name || '',
         projects: projectNames,
+        employmentType: job.employmentType?.name || '',
+        currentStatus: job.currentStatus?.status || '',
         openPositions: job.openPositions || 0,
         totalApplied: job._count.candidateJobs,
-        currentStatus: job.currentStatus?.status || ''
+        testRequired: job.isTestRequired ? 'Yes' : 'No',
+        status: job.isActive ? 'Active' : 'Inactive',
+        minSalary: job.jobDetails?.minSalary || '',
+        maxSalary: job.jobDetails?.maxSalary || '',
+        currency: job.country?.currency || '',
+        currencySymbol: job.country?.currencySymbol || '',
+        jobSummary: job.jobSummary || '',
+        qualifications: qualificationNames,
+        primarySkills: primarySkills,
+        secondarySkills: secondarySkills,
+        createdDate: job.createdAt ? new Date(job.createdAt).toLocaleDateString('en-GB') : '', // DD/MM/YYYY format
+        updatedDate: job.updatedAt ? new Date(job.updatedAt).toLocaleDateString('en-GB') : '' // DD/MM/YYYY format
       };
     });
 
-    // Define CSV fields/columns - Only include required columns for Job Reports
+    // Define CSV fields/columns - Comprehensive Job Reports
     const fields = [
+      { label: 'Job ID', value: 'jobId' },
       { label: 'Job Role', value: 'jobRole' },
       { label: 'Job Type', value: 'jobType' },
+      { label: 'Country', value: 'country' },
       { label: 'Customer', value: 'customer' },
-      { label: 'Project', value: 'projects' },
-      { label: 'Open Position', value: 'openPositions' },
-      { label: 'Total Candidate', value: 'totalApplied' },
-      { label: 'Status', value: 'currentStatus' }
+      { label: 'Projects', value: 'projects' },
+      { label: 'Employment Type', value: 'employmentType' },
+      { label: 'Current Status', value: 'currentStatus' },
+      { label: 'Open Positions', value: 'openPositions' },
+      { label: 'Total Applied', value: 'totalApplied' },
+      { label: 'Test Required', value: 'testRequired' },
+      { label: 'Status', value: 'status' },
+      { label: 'Min Salary', value: 'minSalary' },
+      { label: 'Max Salary', value: 'maxSalary' },
+      { label: 'Currency', value: 'currency' },
+      { label: 'Currency Symbol', value: 'currencySymbol' },
+      { label: 'Job Summary', value: 'jobSummary' },
+      { label: 'Qualifications', value: 'qualifications' },
+      { label: 'Primary Skills', value: 'primarySkills' },
+      { label: 'Secondary Skills', value: 'secondarySkills' },
+      { label: 'Created Date', value: 'createdDate' },
+      { label: 'Updated Date', value: 'updatedDate' }
     ];
 
     // Generate CSV using json2csv Parser
@@ -475,7 +535,6 @@ export const exportJobCsv = async (req: Request, res: Response) => {
     res.send('\uFEFF' + csv);
 
   } catch (error) {
-    console.error('Error exporting jobs CSV:', error);
     errorResponse(res, error, 'CSV export failed');
   }
 };

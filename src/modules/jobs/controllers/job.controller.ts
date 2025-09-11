@@ -2133,47 +2133,62 @@ export const getAnalytics = async (req: Request, res: Response) => {
       skills: topSkillsData
     };
 
-    // ---------------- RECENT CANDIDATES ---------------- //
-    const recentCandidates = await prisma.candidate.findMany({
-      where: { isActive: true },
-      include: {
-        candidateJobs: {
-          where: { 
-            isActive: true,
-            currentStatus: {
-              status: "HIRED" as const
-            }
-          },
-          select: {
-            id: true,
-            currentStatus: {
-              select: {
-                status: true
-              }
-            }
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 1
+    // ---------------- RECENT CANDIDATES (TOP 5 HIRED) ---------------- //
+    const hiredCandidates = await prisma.candidateJob.findMany({
+      where: { 
+        isActive: true,
+        currentStatus: {
+          status: "HIRED" as const
         }
       },
-      orderBy: { createdAt: 'desc' },
-      take: 10
+      include: {
+        candidate: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            phone: true
+          }
+        },
+        job: {
+          select: {
+            id: true,
+            jobRole: {
+              select: {
+                name: true
+              }
+            }
+          }
+        },
+        currentStatus: {
+          select: {
+            status: true,
+            createdAt: true
+          }
+        }
+      },
+      orderBy: { 
+        currentStatus: {
+          createdAt: 'asc' // Ascending order (oldest hired first)
+        }
+      },
+      take: 5 // Top 5 hired candidates
     });
 
     responseData.recentCandidates = {
-      candidates: recentCandidates
-        .filter(candidate => candidate.candidateJobs.length > 0)
-        .map(candidate => {
-          const latestTestSent = candidate.candidateJobs[0];
-          return {
-            candidateId: candidate.id,
-            candidateName: candidate.firstName && candidate.lastName 
-              ? `${candidate.firstName} ${candidate.lastName}` 
-              : 'Unknown Candidate',
-            email: candidate.email || 'No email',
-            status: latestTestSent?.currentStatus?.status || 'TEST_SENT'
-          };
-        })
+      candidates: hiredCandidates.map(candidateJob => ({
+        candidateId: candidateJob.candidate.id,
+        candidateName: candidateJob.candidate.firstName && candidateJob.candidate.lastName 
+          ? `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}` 
+          : 'Unknown Candidate',
+        email: candidateJob.candidate.email || 'No email',
+        phone: candidateJob.candidate.phone || 'No phone',
+        status: candidateJob.currentStatus?.status || 'HIRED',
+        appliedJobId: candidateJob.job.id,
+        appliedJobRole: candidateJob.job.jobRole?.name || 'Unknown Role',
+        appliedAt: candidateJob.currentStatus?.createdAt || candidateJob.createdAt
+      }))
     };
 
      successResponse(
