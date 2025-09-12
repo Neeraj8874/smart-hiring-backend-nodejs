@@ -607,7 +607,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
         withdrawn: candidateJobs.filter((cj: any) => cj.status === 'Withdrawn').length,
         averageTestScore: candidateJobs.length > 0 ? 
           candidateJobs.reduce((sum: number, cj: any) => {
-            const scores = cj.testReports?.map((tr: any) => tr.score).filter((s: any) => s !== null) || [];
+            const scores = Array.isArray(cj.testReports) ? cj.testReports.map((tr: any) => tr.score).filter((s: any) => s !== null) : [];
             return sum + (scores.length > 0 ? scores.reduce((a: number, b: number) => a + b, 0) / scores.length : 0);
           }, 0) / candidateJobs.length : 0
       };
@@ -1342,7 +1342,7 @@ interface GetJobsRequest {
           closed: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'CLOSED').length,
           averageTestScore: candidateJobs.length > 0 ? 
             candidateJobs.reduce((sum: number, cj: any) => {
-              const scores = cj.testReports?.map((tr: any) => tr.score).filter((s: any) => s !== null) || [];
+              const scores = Array.isArray(cj.testReports) ? cj.testReports.map((tr: any) => tr.score).filter((s: any) => s !== null) : [];
               return sum + (scores.length > 0 ? scores.reduce((a: number, b: number) => a + b, 0) / scores.length : 0);
             }, 0) / candidateJobs.length : 0
         };
