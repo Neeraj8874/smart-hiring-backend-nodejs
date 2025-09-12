@@ -42,12 +42,7 @@ export const getJobReports = async (req: Request, res: Response) => {
               }
             }
           }
-        },
-        // Search by Job ID
-        { jobId: { contains: searchTerm, mode: 'insensitive' } },
-        // Search by Job Summary
-        { jobSummary: { contains: searchTerm, mode: 'insensitive' } }
-      ];
+        }];
 
       // Only add status search if the search term matches a valid enum value
       const validStatuses = ['DRAFT', 'OPEN', 'CLOSED', 'REOPEN'];
@@ -57,7 +52,7 @@ export const getJobReports = async (req: Request, res: Response) => {
 
       whereClause.OR = searchConditions;
     }
-
+  
 
     // Fetch jobs with all related data
     const [jobs, totalCount] = await Promise.all([
@@ -70,7 +65,7 @@ export const getJobReports = async (req: Request, res: Response) => {
           descriptionUrl: true,
           jobSummary: true,
           isTestRequired: true,
-          openPositions: true,
+          totalPositions: true,
           isActive: true,
           createdAt: true,
           updatedAt: true,
@@ -197,7 +192,7 @@ export const getJobReports = async (req: Request, res: Response) => {
       country: job.country,
       jobType: job.jobType,
       customer: job.customer,
-      openPosition: job.openPositions || 0, // Number of open positions for this job
+      totalPosition: job.totalPositions || 0, // Number of total positions for this job
       employmentType: job.employmentType,
       currentStatus: job.currentStatus,
       
@@ -284,11 +279,7 @@ export const exportJobCsv = async (req: Request, res: Response) => {
               }
             }
           }
-        },
-        // Search by Job ID
-        { jobId: { contains: searchTerm, mode: 'insensitive' } },
-        // Search by Job Summary
-        { jobSummary: { contains: searchTerm, mode: 'insensitive' } }
+        }
       ];
 
       // Only add status search if the search term matches a valid enum value
@@ -476,7 +467,7 @@ export const exportJobCsv = async (req: Request, res: Response) => {
         projects: projectNames,
         employmentType: job.employmentType?.name || '',
         currentStatus: job.currentStatus?.status || '',
-        openPositions: job.openPositions || 0,
+        openPositions: job.totalPositions || 0,
         totalApplied: job._count.candidateJobs,
         testRequired: job.isTestRequired ? 'Yes' : 'No',
         status: job.isActive ? 'Active' : 'Inactive',

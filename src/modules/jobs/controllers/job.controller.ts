@@ -44,7 +44,7 @@ export const createJob = async (req: Request, res: Response) => {
     skills,
     jobDetails,
     seniorityLevelId,
-    openPositions,
+    totalPositions,
     departmentId,
     domainId,
     benefitsPerksId,
@@ -111,9 +111,9 @@ export const createJob = async (req: Request, res: Response) => {
       }
     }
 
-    if (openPositions) {
-      if (typeof openPositions !== 'number') {
-        errorResponse(res, {}, {}, 'Invalid openPositions', HTTP_STATUS.BAD_REQUEST);
+    if (totalPositions) {
+      if (typeof totalPositions !== 'number') {
+        errorResponse(res, {}, {}, 'Invalid totalPositions', HTTP_STATUS.BAD_REQUEST);
         return;
       }
     }
@@ -216,7 +216,7 @@ export const createJob = async (req: Request, res: Response) => {
     if (jobSummary !== undefined) jobData.jobSummary = jobSummary;
     if (employmentTypeId !== undefined) jobData.employmentTypeId = employmentTypeId;
     if (seniorityLevelId !== undefined) jobData.seniorityLevelId = seniorityLevelId;
-    if (openPositions !== undefined) jobData.openPositions = openPositions;
+    if (totalPositions !== undefined) jobData.totalPositions = totalPositions;
     if (departmentId !== undefined) jobData.departmentId = departmentId;
     if (domainId !== undefined) jobData.domainId = domainId;
     if (benefitsPerksId !== undefined) jobData.benefitsPerksId = benefitsPerksId;
@@ -365,7 +365,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
       minSalary,
       maxSalary,
       seniorityLevelId,
-      openPositions,
+      totalPositions,
       departmentId,
       domainId,
       benefitsPerksId,
@@ -399,7 +399,7 @@ export const getAllJobs = async (req: Request, res: Response) => {
     }
 
     if (seniorityLevelId) whereClause.seniorityLevelId = seniorityLevelId;
-    if (openPositions) whereClause.openPositions = openPositions;
+    if (totalPositions) whereClause.totalPositions = totalPositions;
     if (departmentId) whereClause.departmentId = departmentId;
     if (domainId) whereClause.domainId = domainId;
     if (benefitsPerksId) whereClause.benefitsPerksId = benefitsPerksId;
@@ -1122,6 +1122,36 @@ interface GetJobsRequest {
             isActive: true,
           },
         },
+        seniorityLevel: {
+          select: {
+            id: true,
+            name: true,
+            minExp: true,
+            maxExp: true,
+            isActive: true,
+          },
+        },
+        department: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+          },
+        },
+        domain: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+          },
+        },
+        benefitsPerks: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+          },
+        },
         currentStatus: {
           select: {
             id: true,
@@ -1236,10 +1266,32 @@ interface GetJobsRequest {
           include: {
           ...includeClause,
           candidateJobs: {
+            where: { isActive: true },
             include: {
-            _count: {
-              select: { resumes: true },
-            },
+              candidate: {
+                select: {
+                  id: true,
+                  firstName: true,
+                  lastName: true,
+                  email: true,
+                }
+              },
+              currentStatus: {
+                select: {
+                  status: true,
+                }
+              },
+              testReports: {
+                where: { isActive: true },
+                select: {
+                  score: true,
+                  passed: true,
+                  createdAt: true,
+                }
+              },
+              _count: {
+                select: { resumes: true },
+              },
             },
           },
     },
@@ -1269,12 +1321,40 @@ interface GetJobsRequest {
           select: { id: true, name: true },
         }),
       ]);
-      const jobsWithResumeCount = jobs.map(({ candidateJobs, ...jobs }) => ({
-        ...jobs,
-        resumeCount: candidateJobs.length,
-      }));
-      // 📊 Enhanced job mapping with computed fields and null safety
-      const enhancedJobs = jobsWithResumeCount
+      // 📊 Process candidate analytics for each job (same as getAllJobs)
+      const enhancedJobs = jobs.map(job => {
+        const candidateJobs = job.candidateJobs || [];
+        
+        // Calculate analytics using the new CandidateJobStatusValue enum
+        const analytics = {
+          totalCandidates: candidateJobs.length,
+          applied: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'APPLIED').length,
+          testSent: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'TEST_SENT').length,
+          testCompleted: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'TEST_COMPLETED').length,
+          testPassed: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'TEST_PASSED').length,
+          testFailed: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'TEST_FAILED').length,
+          hired: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'HIRED').length,
+          offerSent: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'OFFER_SENT').length,
+          offerAccepted: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'OFFER_ACCEPTED').length,
+          offerDeclined: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'OFFER_DECLINED').length,
+          rejected: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'REJECTED').length,
+          onHold: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'ON_HOLD').length,
+          closed: candidateJobs.filter((cj: any) => cj.currentStatus?.status === 'CLOSED').length,
+          averageTestScore: candidateJobs.length > 0 ? 
+            candidateJobs.reduce((sum: number, cj: any) => {
+              const scores = cj.testReports?.map((tr: any) => tr.score).filter((s: any) => s !== null) || [];
+              return sum + (scores.length > 0 ? scores.reduce((a: number, b: number) => a + b, 0) / scores.length : 0);
+            }, 0) / candidateJobs.length : 0
+        };
+
+        // Remove candidateJobs from response to keep it clean
+        const { candidateJobs: _, ...jobWithoutCandidates } = job;
+        
+        return {
+          ...jobWithoutCandidates,
+          candidateAnalytics: analytics
+        };
+      });
     //   const enhancedJobs = jobs.map(job => {
     //     // Calculate candidate statistics with null safety and explicit typing
     //     const candidateStats = job.candidateJobs?.reduce((acc, candidateJob) => {
@@ -1581,7 +1661,7 @@ export const updateJob = async (req: Request, res: Response) => {
     employmentTypeId,
     jobDetails,
     seniorityLevelId,
-    openPositions,
+    totalPositions,
     departmentId,
     domainId,
     benefitsPerksId,
@@ -1682,10 +1762,10 @@ export const updateJob = async (req: Request, res: Response) => {
       }
     }
 
-    // Validate Open Positions
-    if (openPositions) {
-      if (typeof openPositions !== 'number') {
-        errorResponse(res, {}, {}, 'Invalid openPositions', HTTP_STATUS.BAD_REQUEST);
+    // Validate Total Positions
+    if (totalPositions) {
+      if (typeof totalPositions !== 'number') {
+        errorResponse(res, {}, {}, 'Invalid totalPositions', HTTP_STATUS.BAD_REQUEST);
         return
       }
     }
@@ -1815,7 +1895,7 @@ export const updateJob = async (req: Request, res: Response) => {
     if (customerId !== undefined) updateData.customerId = customerId;
     if (isTestRequired !== undefined) updateData.isTestRequired = isTestRequired;
     if (seniorityLevelId !== undefined) updateData.seniorityLevelId = seniorityLevelId;
-    if (openPositions !== undefined) updateData.openPositions = openPositions;
+    if (totalPositions !== undefined) updateData.totalPositions = totalPositions;
     if (departmentId !== undefined) updateData.departmentId = departmentId;
     if (domainId !== undefined) updateData.domainId = domainId;
     if (benefitsPerksId !== undefined) updateData.benefitsPerksId = benefitsPerksId;
@@ -2225,7 +2305,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       generateJD = true, // New parameter to control JD generation
       jdTemplate = 'basic', // Template type for JD generation
       seniorityLevelId,
-      openPositions,
+      totalPositions,
       departmentId,
       domainId,
       benefitsPerksId,
@@ -2291,9 +2371,9 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       }
     }
 
-    if (openPositions) {
-      if (typeof openPositions !== 'number') {
-        errorResponse(res, {}, {}, 'Invalid openPositions', HTTP_STATUS.BAD_REQUEST);
+    if (totalPositions) {
+      if (typeof totalPositions !== 'number') {
+        errorResponse(res, {}, {}, 'Invalid totalPositions', HTTP_STATUS.BAD_REQUEST);
         return;
       }
     }
@@ -2397,7 +2477,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
     if (jobSummary !== undefined) jobData.jobSummary = jobSummary;
     if (employmentTypeId !== undefined) jobData.employmentTypeId = employmentTypeId;
     if (seniorityLevelId !== undefined) jobData.seniorityLevelId = seniorityLevelId;
-    if (openPositions !== undefined) jobData.openPositions = openPositions;
+    if (totalPositions !== undefined) jobData.totalPositions = totalPositions;
     if (departmentId !== undefined) jobData.departmentId = departmentId;
     if (domainId !== undefined) jobData.domainId = domainId;
     if (benefitsPerksId !== undefined) jobData.benefitsPerksId = benefitsPerksId;
@@ -2594,7 +2674,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       generateJD = true, // New parameter to control JD generation
       jdTemplate = 'basic', // Template type for JD generation
       seniorityLevelId,
-      openPositions,
+      totalPositions,
       departmentId,
       domainId,
       benefitsPerksId,
@@ -2772,7 +2852,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
     if (customerId !== undefined) updateData.customerId = customerId;
     if (isTestRequired !== undefined) updateData.isTestRequired = isTestRequired;
     if (seniorityLevelId !== undefined) updateData.seniorityLevelId = seniorityLevelId;
-    if (openPositions !== undefined) updateData.openPositions = openPositions;
+    if (totalPositions !== undefined) updateData.totalPositions = totalPositions;
     if (departmentId !== undefined) updateData.departmentId = departmentId;
     if (domainId !== undefined) updateData.domainId = domainId;
     if (benefitsPerksId !== undefined) updateData.benefitsPerksId = benefitsPerksId;
