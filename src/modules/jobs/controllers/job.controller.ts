@@ -47,7 +47,6 @@ export const createJob = async (req: Request, res: Response) => {
     totalPositions,
     departmentId,
     domainId,
-    benefitsPerksId,
     keyResp,
   } = req.body;
 
@@ -138,15 +137,6 @@ export const createJob = async (req: Request, res: Response) => {
       }
     }
 
-    if (benefitsPerksId) {
-      const benefitsPerks = await prisma.benefitsPerks.findUnique({
-        where: { id: benefitsPerksId }
-      });
-      if (!benefitsPerks) {
-        errorResponse(res, {}, {}, 'Invalid benefitsPerksId', HTTP_STATUS.BAD_REQUEST);
-        return;
-      }
-    }
     // Validate skills if provided
     if (Array.isArray(skills)) {
       for (const skill of skills) {
@@ -181,7 +171,7 @@ export const createJob = async (req: Request, res: Response) => {
 
     // Validate jobDetails if provided
     if (jobDetails) {
-      const { minQualificationIds = [] } = jobDetails;
+      const { minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
       
       if (Array.isArray(minQualificationIds)) {
         for (const qualificationId of minQualificationIds) {
@@ -190,6 +180,18 @@ export const createJob = async (req: Request, res: Response) => {
           });
           if (!qualification) {
             errorResponse(res, {}, {}, `Qualification with id ${qualificationId} does not exist`, HTTP_STATUS.BAD_REQUEST);
+            return;
+          }
+        }
+      }
+
+      if (Array.isArray(benefitsPerksIds)) {
+        for (const benefitsPerksId of benefitsPerksIds) {
+          const benefitsPerks = await prisma.benefitsPerks.findUnique({
+            where: { id: benefitsPerksId }
+          });
+          if (!benefitsPerks) {
+            errorResponse(res, {}, {}, `BenefitsPerks with id ${benefitsPerksId} does not exist`, HTTP_STATUS.BAD_REQUEST);
             return;
           }
         }
@@ -219,7 +221,6 @@ export const createJob = async (req: Request, res: Response) => {
     if (totalPositions !== undefined) jobData.totalPositions = totalPositions;
     if (departmentId !== undefined) jobData.departmentId = departmentId;
     if (domainId !== undefined) jobData.domainId = domainId;
-    if (benefitsPerksId !== undefined) jobData.benefitsPerksId = benefitsPerksId;
     if (keyResp !== undefined) jobData.keyResp = keyResp;
 
     const job = await prisma.job.create({
@@ -282,27 +283,14 @@ export const createJob = async (req: Request, res: Response) => {
         await prisma.jobDetailQualification.createMany({ data: qualificationsData });
       }
 
-      // Handle benefits perks - store as array in jobDetails for now
-      // Note: This requires schema update to support multiple benefits
+      // Handle benefits perks - create many-to-many relationships
       if (benefitsPerksIds && benefitsPerksIds.length > 0) {
-        // Validate all benefitsPerksIds exist
-        for (const benefitsPerksId of benefitsPerksIds) {
-          const benefitsPerks = await prisma.benefitsPerks.findUnique({
-            where: { id: benefitsPerksId }
-          });
-          if (!benefitsPerks) {
-            throw new Error(`BenefitsPerks with id ${benefitsPerksId} does not exist`);
-          }
-        }
+        // Create JobDetailBenefitsPerks junction records
+        const benefitsPerksData = benefitsPerksIds.map((benefitsPerksId: string) => ({
+          jobDetailId: jobDetail.id,
+        }));
         
-        // For now, we'll store the first benefitsPerksId in the job table
-        // TODO: Update schema to support multiple benefits through a junction table
-        if (benefitsPerksIds.length > 0) {
-          await prisma.job.update({
-            where: { id: job.id },
-            data: { benefitsPerksId: benefitsPerksIds[0] }
-          });
-        }
+        await (prisma as any).jobDetailBenefitsPerks.createMany({ data: benefitsPerksData });
       }
     }
 
@@ -319,7 +307,6 @@ export const createJob = async (req: Request, res: Response) => {
         seniorityLevel: true,
         department: true,
         domain: true,
-        benefitsPerks: true,
         jobSkills: {
           include: { 
             skill: true, 
@@ -332,7 +319,12 @@ export const createJob = async (req: Request, res: Response) => {
               include: {
                 qualification: true
               }
-            }
+            },
+            jobDetailBenefitsPerks: {
+              include: {
+                benefitsPerks: true
+              }
+            } as any
           }
         }
       },
@@ -368,7 +360,6 @@ export const getAllJobs = async (req: Request, res: Response) => {
       totalPositions,
       departmentId,
       domainId,
-      benefitsPerksId,
       status, // JobStatusValue: DRAFT | OPEN | CLOSED
     } = req.query;
 
@@ -402,7 +393,6 @@ export const getAllJobs = async (req: Request, res: Response) => {
     if (totalPositions) whereClause.totalPositions = totalPositions;
     if (departmentId) whereClause.departmentId = departmentId;
     if (domainId) whereClause.domainId = domainId;
-    if (benefitsPerksId) whereClause.benefitsPerksId = benefitsPerksId;
 
     // Salary filters
     if (minSalary || maxSalary || qualificationId) {
@@ -509,7 +499,37 @@ export const getAllJobs = async (req: Request, res: Response) => {
       seniorityLevel: true,
       department: true,
       domain: true,
-      benefitsPerks: true,
+      jobDetails: {
+        select: {
+          id: true,
+          isActive: true,
+          jobDetailBenefitsPerks: {
+            where: { isActive: true },
+        include: {
+              benefitsPerks: {
+                select: {
+                  id: true,
+                  name: true,
+                  description: true,
+                  isActive: true,
+                },
+              },
+            },
+          },
+          jobDetailQualifications: {
+            where: { isActive: true },
+            include: {
+              qualification: {
+                select: {
+                  id: true,
+                  name: true,
+                  isActive: true,
+            },
+          },
+        },
+          },
+        },
+      },
       candidateJobs: {
         where: { isActive: true },
         include: {
@@ -530,15 +550,6 @@ export const getAllJobs = async (req: Request, res: Response) => {
             }
           }
         }
-      },
-      jobDetails: {
-        include: {
-          jobDetailQualifications: {
-            include: {
-              qualification: true,
-            },
-          },
-        },
       },
       jobSkills: {
         where: { isActive: true },
@@ -612,12 +623,18 @@ export const getAllJobs = async (req: Request, res: Response) => {
           }, 0) / candidateJobs.length : 0
       };
 
+      // Calculate open positions: totalPositions - (hired + offerAccepted)
+      const hiredCount = analytics.hired + analytics.offered; // Note: getAllJobs uses 'offered' instead of 'offerAccepted'
+      const totalPositions = (job as any).totalPositions || 1;
+      const openPositions = Math.max(0, totalPositions - hiredCount);
+
       // Remove candidateJobs from response to keep it clean
       const { candidateJobs: _, ...jobWithoutCandidates } = job;
       
       return {
         ...jobWithoutCandidates,
-        candidateAnalytics: analytics
+        candidateAnalytics: analytics,
+        openPositions: openPositions
       };
     });
 
@@ -1132,24 +1149,51 @@ interface GetJobsRequest {
           },
         },
         department: {
-          select: {
-            id: true,
-            name: true,
+              select: {
+                id: true,
+                name: true,
             isActive: true,
-          },
-        },
+              },
+            },
         domain: {
-          select: {
-            id: true,
-            name: true,
+              select: {
+                id: true,
+                name: true,
             isActive: true,
           },
         },
-        benefitsPerks: {
+        jobDetails: {
           select: {
             id: true,
-            name: true,
+            minSalary: true,
+            maxSalary: true,
             isActive: true,
+            jobDetailBenefitsPerks: {
+              where: { isActive: true },
+              include: {
+                benefitsPerks: {
+                  select: {
+                    id: true,
+                    name: true,
+                    description: true,
+                    isActive: true,
+                  },
+                },
+              },
+            },
+            jobDetailQualifications: {
+              where: { isActive: true },
+              select: {
+                id: true,
+                qualification: {
+                  select: {
+                    id: true,
+                    name: true,
+                    isActive: true,
+                  },
+                },
+              },
+            },
           },
         },
         currentStatus: {
@@ -1171,27 +1215,6 @@ interface GetJobsRequest {
                 id: true,
                 name: true,
                 email: true,
-              },
-            },
-          },
-        },
-        jobDetails: {
-          select: {
-            id: true,
-            minSalary: true,
-            maxSalary: true,
-            isActive: true,
-            jobDetailQualifications: {
-              where: { isActive: true },
-              select: {
-                id: true,
-                qualification: {
-                  select: {
-                    id: true,
-                    name: true,
-                    isActive: true,
-                  },
-                },
               },
             },
           },
@@ -1289,9 +1312,9 @@ interface GetJobsRequest {
                   createdAt: true,
                 }
               },
-              _count: {
-                select: { resumes: true },
-              },
+            _count: {
+              select: { resumes: true },
+            },
             },
           },
     },
@@ -1347,12 +1370,18 @@ interface GetJobsRequest {
             }, 0) / candidateJobs.length : 0
         };
 
+        // Calculate open positions: totalPositions - (hired + offerAccepted)
+        const hiredCount = analytics.hired + analytics.offerAccepted;
+        const totalPositions = (job as any).totalPositions || 1;
+        const openPositions = Math.max(0, totalPositions - hiredCount);
+
         // Remove candidateJobs from response to keep it clean
         const { candidateJobs: _, ...jobWithoutCandidates } = job;
         
         return {
           ...jobWithoutCandidates,
-          candidateAnalytics: analytics
+          candidateAnalytics: analytics,
+          openPositions: openPositions
         };
       });
     //   const enhancedJobs = jobs.map(job => {
@@ -1569,7 +1598,6 @@ export const getJobById = async (req: Request, res: Response) => {
         seniorityLevel: true,
         department: true,
         domain: true,
-        benefitsPerks: true,
         currentStatus: {
           include: {
             createdBy: {
@@ -1601,6 +1629,12 @@ export const getJobById = async (req: Request, res: Response) => {
               where: { isActive: true },
               include: {
                 qualification: true
+              }
+            },
+            jobDetailBenefitsPerks: {
+              where: { isActive: true },
+              include: {
+                benefitsPerks: true
               }
             }
           }
@@ -1664,7 +1698,6 @@ export const updateJob = async (req: Request, res: Response) => {
     totalPositions,
     departmentId,
     domainId,
-    benefitsPerksId,
     keyResp,
   } = req.body;
 
@@ -1788,20 +1821,10 @@ export const updateJob = async (req: Request, res: Response) => {
       });
       if (!domainExists) {
         errorResponse(res, {}, {}, 'Invalid domainId', HTTP_STATUS.BAD_REQUEST);
-        return
+         return
       }
     }
 
-    // Validate Benefits Perks ID
-    if (benefitsPerksId) {
-      const benefitsPerksExists = await prisma.benefitsPerks.findUnique({
-        where: { id: benefitsPerksId },
-      });
-      if (!benefitsPerksExists) {
-        errorResponse(res, {}, {}, 'Invalid benefitsPerksId', HTTP_STATUS.BAD_REQUEST);
-        return
-      }
-    }
     // Update Job Details
     if (jobDetails) {
       const {
@@ -1810,6 +1833,19 @@ export const updateJob = async (req: Request, res: Response) => {
         minQualificationIds = [],
         benefitsPerksIds = [],
       } = jobDetails;
+
+      // Validate benefitsPerksIds if provided
+      if (Array.isArray(benefitsPerksIds)) {
+        for (const benefitsPerksId of benefitsPerksIds) {
+          const benefitsPerks = await prisma.benefitsPerks.findUnique({
+            where: { id: benefitsPerksId }
+          });
+          if (!benefitsPerks) {
+            errorResponse(res, {}, {}, `BenefitsPerks with id ${benefitsPerksId} does not exist`, HTTP_STATUS.BAD_REQUEST);
+            return;
+          }
+        }
+      }
     
       // Check if JobDetail exists
       const existingDetail = await prisma.jobDetail.findUnique({
@@ -1859,27 +1895,20 @@ export const updateJob = async (req: Request, res: Response) => {
         });
       }
 
-      // Handle benefits perks - store as array in jobDetails for now
-      // Note: This requires schema update to support multiple benefits
-      if (benefitsPerksIds && benefitsPerksIds.length > 0) {
-        // Validate all benefitsPerksIds exist
-        for (const benefitsPerksId of benefitsPerksIds) {
-          const benefitsPerks = await prisma.benefitsPerks.findUnique({
-            where: { id: benefitsPerksId }
-          });
-          if (!benefitsPerks) {
-            throw new Error(`BenefitsPerks with id ${benefitsPerksId} does not exist`);
-          }
-        }
+      // Handle benefits perks - update many-to-many relationships
+      if (benefitsPerksIds && benefitsPerksIds.length > 0 && existingDetail) {
+        // Delete existing benefits perks relationships
+        await (prisma as any).jobDetailBenefitsPerks.deleteMany({
+          where: { jobDetailId: existingDetail.id }
+        });
         
-        // For now, we'll store the first benefitsPerksId in the job table
-        // TODO: Update schema to support multiple benefits through a junction table
-        if (benefitsPerksIds.length > 0) {
-          await prisma.job.update({
-            where: { id: job.id },
-            data: { benefitsPerksId: benefitsPerksIds[0] }
-          });
-        }
+        // Create new benefits perks relationships
+        const benefitsPerksData = benefitsPerksIds.map((benefitsPerksId: string) => ({
+          jobDetailId: existingDetail.id,
+          benefitsPerksId,
+        }));
+        
+        await (prisma as any).jobDetailBenefitsPerks.createMany({ data: benefitsPerksData });
       }
     }
 
@@ -1898,7 +1927,6 @@ export const updateJob = async (req: Request, res: Response) => {
     if (totalPositions !== undefined) updateData.totalPositions = totalPositions;
     if (departmentId !== undefined) updateData.departmentId = departmentId;
     if (domainId !== undefined) updateData.domainId = domainId;
-    if (benefitsPerksId !== undefined) updateData.benefitsPerksId = benefitsPerksId;
     if (keyResp !== undefined) updateData.keyResp = keyResp;
 
     // Update jobSkills if skills are provided
@@ -1952,7 +1980,6 @@ export const updateJob = async (req: Request, res: Response) => {
       data: updateData,
       include: {
         jobSkills: true,
-        jobDetails: true,
         jobRole: true,
         jobType: true,
         country: true,
@@ -1961,7 +1988,20 @@ export const updateJob = async (req: Request, res: Response) => {
         seniorityLevel: true,
         department: true,
         domain: true,
-        benefitsPerks: true,
+        jobDetails: {
+          include: {
+            jobDetailQualifications: {
+              include: {
+                qualification: true
+              }
+            },
+            jobDetailBenefitsPerks: {
+              include: {
+                benefitsPerks: true
+              }
+            } as any
+          }
+        }
       },
     });
 
@@ -2228,7 +2268,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
             id: true,
             currentStatus: {
               select: {
-                status: true
+            status: true
               }
             }
           },
@@ -2293,7 +2333,6 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       totalPositions,
       departmentId,
       domainId,
-      benefitsPerksId,
       keyResp,
     } = req.body;
 
@@ -2383,16 +2422,6 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       }
     }
 
-    if (benefitsPerksId) {
-      const benefitsPerks = await prisma.benefitsPerks.findUnique({
-        where: { id: benefitsPerksId }
-      });
-      if (!benefitsPerks) {
-        errorResponse(res, {}, {}, 'Invalid benefitsPerksId', HTTP_STATUS.BAD_REQUEST);
-        return;
-      }
-    }
-
     // Validate skills if provided
     if (Array.isArray(skills)) {
       for (const skill of skills) {
@@ -2427,7 +2456,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
 
     // Validate jobDetails if provided
     if (jobDetails) {
-      const { minQualificationIds = [] } = jobDetails;
+      const { minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
       
       if (Array.isArray(minQualificationIds)) {
         for (const qualificationId of minQualificationIds) {
@@ -2436,6 +2465,18 @@ export const createJobWithJD = async (req: Request, res: Response) => {
           });
           if (!qualification) {
             errorResponse(res, {}, {}, `Qualification with id ${qualificationId} does not exist`, HTTP_STATUS.BAD_REQUEST);
+            return;
+          }
+        }
+      }
+
+      if (Array.isArray(benefitsPerksIds)) {
+        for (const benefitsPerksId of benefitsPerksIds) {
+          const benefitsPerks = await prisma.benefitsPerks.findUnique({
+            where: { id: benefitsPerksId }
+          });
+          if (!benefitsPerks) {
+            errorResponse(res, {}, {}, `BenefitsPerks with id ${benefitsPerksId} does not exist`, HTTP_STATUS.BAD_REQUEST);
             return;
           }
         }
@@ -2465,7 +2506,6 @@ export const createJobWithJD = async (req: Request, res: Response) => {
     if (totalPositions !== undefined) jobData.totalPositions = totalPositions;
     if (departmentId !== undefined) jobData.departmentId = departmentId;
     if (domainId !== undefined) jobData.domainId = domainId;
-    if (benefitsPerksId !== undefined) jobData.benefitsPerksId = benefitsPerksId;
     if (keyResp !== undefined) jobData.keyResp = keyResp;
 
     const job = await prisma.job.create({
@@ -2542,14 +2582,6 @@ export const createJobWithJD = async (req: Request, res: Response) => {
           }
         }
         
-        // For now, we'll store the first benefitsPerksId in the job table
-        // TODO: Update schema to support multiple benefits through a junction table
-        if (benefitsPerksIds.length > 0) {
-          await prisma.job.update({
-            where: { id: job.id },
-            data: { benefitsPerksId: benefitsPerksIds[0] }
-          });
-        }
       }
     }
 
@@ -2608,7 +2640,6 @@ export const createJobWithJD = async (req: Request, res: Response) => {
         seniorityLevel: true,
         department: true,
         domain: true,
-        benefitsPerks: true,
         jobSkills: {
           include: { 
             skill: true, 
@@ -2662,7 +2693,6 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       totalPositions,
       departmentId,
       domainId,
-      benefitsPerksId,
       keyResp,
     } = req.body;
 
@@ -2768,13 +2798,6 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       }
     }
 
-    if (benefitsPerksId && benefitsPerksId.trim() !== '') {
-      const benefitsPerks = await prisma.benefitsPerks.findUnique({ where: { id: benefitsPerksId } });
-      if (!benefitsPerks) {
-        errorResponse(res, {}, {}, 'Invalid benefitsPerksId', HTTP_STATUS.BAD_REQUEST);
-        return;
-      }
-    }
 
     // Validate skills if provided
     if (Array.isArray(skills)) {
@@ -2812,13 +2835,25 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
 
     // Validate jobDetails if provided
     if (jobDetails) {
-      const { minQualificationIds = [] } = jobDetails;
+      const { minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
       
       if (Array.isArray(minQualificationIds)) {
         for (const qualificationId of minQualificationIds) {
           const qualification = await prisma.qualification.findUnique({ where: { id: qualificationId } });
           if (!qualification) {
             errorResponse(res, {}, {}, `Qualification with id ${qualificationId} does not exist`, HTTP_STATUS.BAD_REQUEST);
+            return;
+          }
+        }
+      }
+
+      if (Array.isArray(benefitsPerksIds)) {
+        for (const benefitsPerksId of benefitsPerksIds) {
+          const benefitsPerks = await prisma.benefitsPerks.findUnique({
+            where: { id: benefitsPerksId }
+          });
+          if (!benefitsPerks) {
+            errorResponse(res, {}, {}, `BenefitsPerks with id ${benefitsPerksId} does not exist`, HTTP_STATUS.BAD_REQUEST);
             return;
           }
         }
@@ -2840,7 +2875,6 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
     if (totalPositions !== undefined) updateData.totalPositions = totalPositions;
     if (departmentId !== undefined) updateData.departmentId = departmentId;
     if (domainId !== undefined) updateData.domainId = domainId;
-    if (benefitsPerksId !== undefined) updateData.benefitsPerksId = benefitsPerksId;
     if (keyResp !== undefined) updateData.keyResp = keyResp;
 
     // Update jobSkills if skills are provided
@@ -2916,21 +2950,26 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
         });
       }
 
-      // Handle benefits perks
+      // Handle benefits perks - update many-to-many relationships
       if (benefitsPerksIds && benefitsPerksIds.length > 0) {
-        // Validate all benefitsPerksIds exist
-        for (const benefitsPerksId of benefitsPerksIds) {
-          const benefitsPerks = await prisma.benefitsPerks.findUnique({
-            where: { id: benefitsPerksId }
-          });
-          if (!benefitsPerks) {
-            throw new Error(`BenefitsPerks with id ${benefitsPerksId} does not exist`);
-          }
-        }
+        // Get the jobDetail ID
+        const jobDetail = await prisma.jobDetail.findUnique({
+          where: { jobId },
+          select: { id: true }
+        });
         
-        // Store the first benefitsPerksId in the job table
-        if (benefitsPerksIds.length > 0) {
-          updateData.benefitsPerksId = benefitsPerksIds[0];
+        if (jobDetail) {
+          // Delete existing benefits perks relationships
+          await (prisma as any).jobDetailBenefitsPerks.deleteMany({
+            where: { jobDetailId: jobDetail.id }
+          });
+          
+          // Create new benefits perks relationships
+          const benefitsPerksData = benefitsPerksIds.map((benefitsPerksId: string) => ({
+            jobDetailId: jobDetail.id,
+          }));
+          
+          await (prisma as any).jobDetailBenefitsPerks.createMany({ data: benefitsPerksData });
         }
       }
     }
@@ -3001,7 +3040,6 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
         seniorityLevel: true,
         department: true,
         domain: true,
-        benefitsPerks: true,
         currentStatus: {
           include: {
             createdBy: {
@@ -3033,6 +3071,12 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
               where: { isActive: true },
               include: {
                 qualification: true
+              }
+            },
+            jobDetailBenefitsPerks: {
+              where: { isActive: true },
+              include: {
+                benefitsPerks: true
               }
             }
           }
