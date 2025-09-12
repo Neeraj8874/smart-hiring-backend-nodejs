@@ -59,12 +59,16 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
       seniorityLevel: true,
       department: true,
       domain: true,
-      benefitsPerks: true,
       jobDetails: {
         include: {
           jobDetailQualifications: {
             include: { qualification: true },
           },
+          jobDetailBenefitsPerks: {
+            include: {
+              benefitsPerks: true
+            }
+          }
         },
       },
     },
@@ -112,7 +116,7 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
     seniorityLevel: job.seniorityLevel?.name ?? '',
     department: job.department?.name ?? '',
     domain: job.domain?.name ?? '',
-    benefitsPerks: job.benefitsPerks?.name ?? '',
+    benefitsPerks: job.jobDetails?.jobDetailBenefitsPerks?.map(jdbp => jdbp.benefitsPerks.name).join(', ') ?? '',
     totalPositions: (job as any).totalPositions ?? 1,
     keyResp: job.keyResp ?? [],
     skills: skillGroups,
