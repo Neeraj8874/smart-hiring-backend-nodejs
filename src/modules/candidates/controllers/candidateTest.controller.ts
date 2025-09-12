@@ -181,7 +181,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
       isActive: true,
       candidate: { isActive: true },
     },
-    include: { 
+    include: {
       candidate: true,
       currentStatus: {
         select: {
@@ -560,7 +560,7 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
     const { candidate_id, job_id } = req.body || {};
 
     if (!candidate_id || !job_id) {
-       errorResponse(
+      errorResponse(
         res,
         {},
         {},
@@ -570,7 +570,6 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
       return
     }
 
-    // 1) Locate CandidateJob (must be active; candidate must be active)
     const cj = await prisma.candidateJob.findFirst({
       where: {
         candidateId: candidate_id,
@@ -582,7 +581,7 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
     });
 
     if (!cj) {
-       errorResponse(
+      errorResponse(
         res,
         {},
         {},
@@ -592,9 +591,8 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
       return
     }
 
-    // 2) Ensure we have a scheduleAccessKey (created earlier during schedule provisioning)
     if (!cj.scheduleAccessKey) {
-       errorResponse(
+      errorResponse(
         res,
         {},
         {},
@@ -606,7 +604,7 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
 
     const candidateEmail = cj.candidate.email;
     if (!candidateEmail) {
-       errorResponse(
+      errorResponse(
         res,
         {},
         {},
@@ -618,7 +616,7 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
 
     const emailSvcUrl = process.env.EMAIL_SVC_URL;
     if (!emailSvcUrl) {
-       errorResponse(
+      errorResponse(
         res,
         {},
         {},
@@ -628,8 +626,6 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
       return
     }
 
-    // 3) Call Emails Service -> which calls Mettl client
-    //    Using rs=true to include response styles/analysis if available; toggle qr/ir as needed.
     const url = `${emailSvcUrl}/api/mettl/schedules/${encodeURIComponent(
       cj.scheduleAccessKey
     )}/candidates/${encodeURIComponent(candidateEmail)}?rs=true`;
@@ -643,19 +639,46 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
       const msg =
         (payload && (payload.error || payload.message)) ||
         `Emails Service error: HTTP ${resp.status}`;
-       errorResponse(res, {}, {}, msg, HTTP_STATUS.BAD_GATEWAY);
-       return
+      errorResponse(res, {}, {}, msg, HTTP_STATUS.BAD_GATEWAY);
+      return
     }
 
-    // 4) Return to frontend (normalized + raw for now; remove raw later if you prefer)
-     successResponse(
+    const normalized = payload.normalized;
+    const reportData: {} = {
+      'status': normalized.status,
+      'score': normalized.score,
+      'maxScore': normalized.maxScore,
+      'percentile': normalized.percentile,
+      'pdfReport': normalized.pdfReport,
+      'htmlReport': normalized.htmlReport
+    }
+
+    const testReport = await prisma.candidateTestReport.upsert({
+      where: { candidateJobId: cj.id },
+      create: {
+        candidateJobId: cj.id,
+        reportData: reportData,
+        score: payload.normalized.score ?? null,
+        html_report_url: payload.normalized.htmlReport || null,
+        pdf_report_url: payload.normalized.pdfReport || null,
+      },
+      update: {
+        score: payload.normalized.score ?? null,
+        reportData: reportData,
+        html_report_url: payload.normalized.htmlReport || null,
+        pdf_report_url: payload.normalized.pdfReport || null,
+      },
+      include: { candidateJob: true },
+    });
+
+    successResponse(
       res,
       {
         candidateId: candidate_id,
         jobId: job_id,
         scheduleAccessKey: cj.scheduleAccessKey,
         email: candidateEmail,
-        result: payload.normalized ?? null,
+        result: testReport.reportData ?? null,
         raw: payload.raw ?? null,
       },
       {},
@@ -665,7 +688,7 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
     return
   } catch (err: any) {
     console.error("getCandidateMettlResultForJob error:", err);
-     errorResponse(
+    errorResponse(
       res,
       {},
       { error: err?.message ?? String(err) },
