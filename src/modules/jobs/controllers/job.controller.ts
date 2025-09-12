@@ -2093,6 +2093,10 @@ export const getAnalytics = async (req: Request, res: Response) => {
       candidateDistribution: {},
       topSkillsInDemand: {},
       recentCandidates: {},
+      jobOpeningsDistribution: {},
+      hiringTrends: {},
+      avgTimeToHire: 0,
+      successRate: 0,
     };
 
     // ---------------- SUMMARY ---------------- //
@@ -2264,26 +2268,176 @@ export const getAnalytics = async (req: Request, res: Response) => {
           : 'Unknown Candidate',
         email: candidateJob.candidate.email || 'No email',
         phone: candidateJob.candidate.phone || 'No phone',
-        status: candidateJob.currentStatus?.status || 'HIRED',
+        status: candidateJob.currentStatus?.status || 'OFFER_ACCEPTED',
         appliedJobId: candidateJob.job.id,
         appliedJobRole: candidateJob.job.jobRole?.name || 'Unknown Role',
         appliedAt: candidateJob.currentStatus?.createdAt || candidateJob.createdAt
       }))
     };
 
-     successResponse(
+    // ---------------- JOB OPENINGS DISTRIBUTION ---------------- //
+    const openings = await prisma.job.groupBy({
+      by: ['jobTypeId'],
+      _count: { id: true },
+      where: { isActive: true }
+    });
+
+    // Get job type names
+    const jobTypes = await prisma.jobType.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true }
+    });
+
+    const jobTypeMap = new Map(jobTypes.map(jt => [jt.id, jt.name]));
+    const totalOpenings = openings.reduce((sum, o) => sum + o._count.id, 0);
+
+    responseData.jobOpeningsDistribution = openings.map(o => ({
+      name: o.jobTypeId ? (jobTypeMap.get(o.jobTypeId) ?? 'Unknown') : 'Unknown',
+      totalJob: o._count.id,
+      ratio: totalOpenings ? ((o._count.id / totalOpenings) * 100).toFixed(2) + '%' : '0%',
+    }));
+
+    // ---------------- HIRING TRENDS ---------------- //
+    // Get all applications and hires with proper date grouping
+    const [allApplications, allHires] = await Promise.all([
+      prisma.candidateJob.findMany({
+        where: { isActive: true },
+        select: { createdAt: true }
+      }),
+      prisma.candidateJob.findMany({
+        where: { 
+          isActive: true,
+          currentStatus: { status: 'HIRED' } 
+        },
+        select: { 
+          createdAt: true,
+          currentStatus: { select: { createdAt: true } }
+        }
+      })
+    ]);
+
+    const monthlyTrends: Record<string, { applications: number; hires: number }> = {};
+
+    // Group applications by month
+    allApplications.forEach(app => {
+      const month = app.createdAt.toLocaleString('default', { month: 'short', year: 'numeric' });
+      if (!monthlyTrends[month]) monthlyTrends[month] = { applications: 0, hires: 0 };
+      monthlyTrends[month].applications += 1;
+    });
+
+    // Group hires by month (use hire date, not application date)
+    allHires.forEach(hire => {
+      const hireDate = hire.currentStatus?.createdAt || hire.createdAt;
+      const month = hireDate.toLocaleString('default', { month: 'short', year: 'numeric' });
+      if (!monthlyTrends[month]) monthlyTrends[month] = { applications: 0, hires: 0 };
+      monthlyTrends[month].hires += 1;
+    });
+
+    responseData.hiringTrends = Object.entries(monthlyTrends)
+      .map(([month, data]) => ({
+        month,
+        applications: data.applications,
+        hires: data.hires,
+      }))
+      .sort((a, b) => {
+        // Parse month-year for proper sorting
+        const [monthA, yearA] = a.month.split(' ');
+        const [monthB, yearB] = b.month.split(' ');
+        const dateA = new Date(`${monthA} 1, ${yearA}`);
+        const dateB = new Date(`${monthB} 1, ${yearB}`);
+        return dateA.getTime() - dateB.getTime();
+      });
+
+    // ---------------- AVG TIME TO HIRE ---------------- //
+    // Fetch all jobs with their hired candidates
+    const allJobs = await prisma.job.findMany({
+      where: { isActive: true },
+      select: {
+        id: true,
+        createdAt: true,
+        totalPositions: true,
+        candidateJobs: {
+          where: { 
+            isActive: true,
+            currentStatus: { status: 'HIRED' } 
+          },
+          select: {
+            currentStatus: { select: { createdAt: true } }
+          },
+          orderBy: { currentStatus: { createdAt: 'desc' } } // Order by hire date descending
+        }
+      }
+    });
+
+    let totalDays = 0;
+    let jobsWithHires = 0;
+
+    // Iterate through each job
+    for (const job of allJobs) {
+      const hiredCandidates = job.candidateJobs;
+      
+      if (hiredCandidates.length > 0) {
+        let timeToHire = 0;
+        
+        if (job.totalPositions === 1) {
+          // Case 1: Single position job
+          // Use the hired candidate's hire date
+          const hiredAt = hiredCandidates[0].currentStatus?.createdAt;
+          if (hiredAt) {
+            timeToHire = (hiredAt.getTime() - job.createdAt.getTime()) / (1000 * 60 * 60 * 24);
+          }
+        } else {
+          // Case 2: Multi-position job
+          // Find the last hired candidate's hire date
+          const lastHiredCandidate = hiredCandidates[0]; // Already ordered by hire date desc
+          const hiredAt = lastHiredCandidate.currentStatus?.createdAt;
+          if (hiredAt) {
+            timeToHire = (hiredAt.getTime() - job.createdAt.getTime()) / (1000 * 60 * 60 * 24);
+          }
+        }
+        
+        // Only include positive time values
+        if (timeToHire >= 0) {
+          totalDays += timeToHire;
+          jobsWithHires += 1;
+        }
+      }
+    }
+
+    // Calculate final average
+    responseData.avgTimeToHire = jobsWithHires > 0 ? Math.round(totalDays / totalJobs).toString()+" Days" : '0 Day';
+
+    // ---------------- SUCCESS RATE ---------------- //
+    // Get total applications (all statuses)
+    const totalApplications = await prisma.candidateJob.count({
+      where: { 
+        isActive: true,
+        currentStatus: { 
+          status: { 
+            in: ['APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED', 'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED'] 
+          } 
+        } 
+      }
+    });
+
+    const hiredCount = jobsWithHires;
+
+    // Calculate success rate as (Hired / Total Applications) * 100
+    responseData.successRate = totalApplications > 0 ? ((hiredCount / totalApplications) * 100).toFixed(2) + '%' : '0%';
+
+    successResponse(
       res,
       responseData,
       {},
       'Analytics fetched successfully',
       200
     );
-    return
+    return;
 
   } catch (error) {
     console.error('Error fetching analytics:', error);
-     errorResponse(res, {}, error, 'Failed to fetch analytics', 500);
-     return
+    errorResponse(res, {}, error, 'Failed to fetch analytics', 500);
+    return;
   }
 };
 

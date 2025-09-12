@@ -1,10 +1,8 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../../../config/db';
 import { successResponse, errorResponse } from '../../../utils/response';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { Parser } from 'json2csv';
-
-const prisma = new PrismaClient();
 
 // New function to get all candidates with comprehensive data
 export const getAllCandidates = async (req: Request, res: Response) => {
@@ -196,16 +194,16 @@ export const getAllCandidates = async (req: Request, res: Response) => {
           skill: r.parsedData?.skill || [],
           isActive: r.isActive
         })),
-        testReports: cj.testReports.map((tr: any) => ({
-          id: tr.id,
-          candidateJobId: tr.candidateJobId,
-          reportData: tr.reportData,
-          score: tr.score,
-          passed: tr.passed,
-          createdAt: tr.createdAt,
-          updatedAt: tr.updatedAt,
-          isActive: tr.isActive
-        })),
+        testReports: cj.testReports ? [{
+          id: cj.testReports.id,
+          candidateJobId: cj.testReports.candidateJobId,
+          reportData: cj.testReports.reportData,
+          score: cj.testReports.score,
+          passed: cj.testReports.passed,
+          createdAt: cj.testReports.createdAt,
+          updatedAt: cj.testReports.updatedAt,
+          isActive: cj.testReports.isActive
+        }] : [],
         offerLetters: cj.offerLetters || []
       })),
     }));
@@ -438,9 +436,7 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
             ?.join(', ') || '';
 
           // Get latest test report
-          const latestTestReport = candidateJob.testReports && candidateJob.testReports.length > 0
-            ? candidateJob.testReports[candidateJob.testReports.length - 1] // Get the latest test report
-            : null;
+          const latestTestReport = candidateJob.testReports || null;
 
           // Get latest test score
           const latestTestScore = latestTestReport?.score || '';
