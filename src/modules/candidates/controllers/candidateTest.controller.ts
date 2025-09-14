@@ -647,23 +647,26 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
     const reportData: {} = {
       'status': normalized.status,
       'score': normalized.score,
+      'performance': normalized.performance,
       'maxScore': normalized.maxScore,
       'percentile': normalized.percentile,
       'pdfReport': normalized.pdfReport,
       'htmlReport': normalized.htmlReport
     }
-
+    
     const testReport = await prisma.candidateTestReport.upsert({
       where: { candidateJobId: cj.id },
       create: {
         candidateJobId: cj.id,
         reportData: reportData,
         score: payload.normalized.score ?? null,
+        passed: normalized.performance === "Pass" ? true : false,
         html_report_url: payload.normalized.htmlReport || null,
         pdf_report_url: payload.normalized.pdfReport || null,
       },
       update: {
         score: payload.normalized.score ?? null,
+        passed: normalized.performance === "Pass" ? true : false,
         reportData: reportData,
         html_report_url: payload.normalized.htmlReport || null,
         pdf_report_url: payload.normalized.pdfReport || null,
@@ -679,7 +682,7 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
         scheduleAccessKey: cj.scheduleAccessKey,
         email: candidateEmail,
         result: testReport.reportData ?? null,
-        raw: payload.raw ?? null,
+        // raw: payload.raw ?? null,
       },
       {},
       "Candidate test result fetched",

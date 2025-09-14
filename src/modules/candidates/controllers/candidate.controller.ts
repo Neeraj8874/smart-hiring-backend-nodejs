@@ -1430,7 +1430,15 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         seniorityLevel: true,
         department: true,
         domain: true,
-        benefitsPerks: true,
+        jobDetails: {
+          include: {
+            jobDetailBenefitsPerks: {
+              include: {
+                benefitsPerks: true
+              }
+            }
+          }
+        }
       }
     });
 
@@ -1627,7 +1635,6 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
           seniorityLevel: job.seniorityLevel,
           department: job.department,
           domain: job.domain,
-          benefitsPerks: job.benefitsPerks,
         },
 
         // Resume information
@@ -1704,7 +1711,6 @@ export const fetchAllCandidatesByJobId = async (req: Request, res: Response) => 
         seniorityLevel: job.seniorityLevel,
         department: job.department,
         domain: job.domain,
-        benefitsPerks: job.benefitsPerks,
       },
       pagination: {
         page: pageNumber,

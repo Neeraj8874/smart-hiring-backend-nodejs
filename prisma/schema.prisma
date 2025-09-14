@@ -285,7 +285,6 @@ model Job {
   deletedAt          DateTime?         @map("deleted_at")
   currentStatusId    String?           @map("current_status_id")
   jobId              String            @unique @map("job_id")
-  benefitsPerksId    String?           @map("benefits_perks_id")
   departmentId       String?           @map("department_id")
   domainId           String?           @map("domain_id")
   keyResp            String[]          @map("key_resp")
@@ -296,7 +295,6 @@ model Job {
   jobDetails         JobDetail?
   jobSkills          JobSkill[]
   jobStatuses        JobStatus[]       @relation("JobToStatuses")
-  benefitsPerks      BenefitsPerks?    @relation(fields: [benefitsPerksId], references: [id])
   country            Country           @relation(fields: [countryId], references: [id])
   currentStatus      JobStatus?        @relation("CurrentJobStatus", fields: [currentStatusId], references: [id])
   customer           Customer          @relation(fields: [customerId], references: [id])
@@ -342,9 +340,9 @@ model JobDetail {
   updatedAt               DateTime                 @updatedAt @map("updated_at")
   maxSalary               Int?                     @map("max_salary")
   minSalary               Int?                     @map("min_salary")
-  workingConditionNote    String?                  @map("working_condition_note")
   jobId                   String                   @unique @map("job_id")
   jobDetailQualifications JobDetailQualification[]
+  jobDetailBenefitsPerks  JobDetailBenefitsPerks[]
   job                     Job                      @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
   @@map("job_details")
@@ -554,15 +552,30 @@ model Domain {
 }
 
 model BenefitsPerks {
-  id          String   @id @default(uuid())
-  name        String   @unique
-  description String?
-  isActive    Boolean  @default(true) @map("is_active")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  jobs        Job[]
+  id                      String                   @id @default(uuid())
+  name                    String                   @unique
+  description             String?
+  isActive                Boolean                  @default(true) @map("is_active")
+  createdAt               DateTime                 @default(now()) @map("created_at")
+  updatedAt               DateTime                 @updatedAt @map("updated_at")
+  jobDetailBenefitsPerks  JobDetailBenefitsPerks[]
 
   @@map("benefits_perks")
+}
+
+model JobDetailBenefitsPerks {
+  id              String        @id @default(uuid())
+  jobDetailId     String        @map("job_detail_id")
+  benefitsPerksId String        @map("benefits_perks_id")
+  isActive        Boolean       @default(true) @map("is_active")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  jobDetail       JobDetail     @relation(fields: [jobDetailId], references: [id], onDelete: Cascade)
+  benefitsPerks   BenefitsPerks @relation(fields: [benefitsPerksId], references: [id], onDelete: Cascade)
+
+  @@unique([jobDetailId, benefitsPerksId])
+  @@map("job_detail_benefits_perks")
 }
 
 enum SkillType {
