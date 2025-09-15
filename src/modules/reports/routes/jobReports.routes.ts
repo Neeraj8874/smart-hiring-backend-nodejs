@@ -8,7 +8,7 @@ const router = Router();
 router.get('/', verifyToken, getJobReports);
 
 // GET /api/reports/jobs/export
-router.get('/export', verifyToken, exportJobCsv);
+router.get('/export',verifyToken, exportJobCsv);
 
 export default router;
 

@@ -161,6 +161,19 @@ export const getJobReports = async (req: Request, res: Response) => {
             select: {
               candidateJobs: true
             }
+          },
+          
+          // Count candidates with OFFER_ACCEPTED status
+          candidateJobs: {
+            where: {
+              isActive: true,
+              currentStatus: {
+                status: 'OFFER_ACCEPTED'
+              }
+            },
+            select: {
+              id: true
+            }
           }
         },
         orderBy: [
@@ -192,7 +205,7 @@ export const getJobReports = async (req: Request, res: Response) => {
       country: job.country,
       jobType: job.jobType,
       customer: job.customer,
-      totalPosition: job.totalPositions || 0, // Number of total positions for this job
+      totalPositions: job.totalPositions || 0, // Number of total positions for this job
       employmentType: job.employmentType,
       currentStatus: job.currentStatus,
       
@@ -212,7 +225,11 @@ export const getJobReports = async (req: Request, res: Response) => {
       })),
       
       // Statistics
-      totalApplied: job._count.candidateJobs
+      totalApplied: job._count.candidateJobs,
+      
+      // Open positions calculation: totalPositions - candidates with OFFER_ACCEPTED status
+      offerAcceptedCount: job.candidateJobs.length,
+      openPositions: Math.max(0, (job.totalPositions || 0) - job.candidateJobs.length)
     }));
 
     const totalPages = Math.ceil(totalCount / limitNum);
@@ -467,7 +484,8 @@ export const exportJobCsv = async (req: Request, res: Response) => {
         projects: projectNames,
         employmentType: job.employmentType?.name || '',
         currentStatus: job.currentStatus?.status || '',
-        openPositions: job.totalPositions || 0,
+        openPositions: job.openPositions || 0,
+        totalPositions: job.totalPositions || 0,
         totalApplied: job._count.candidateJobs,
         testRequired: job.isTestRequired ? 'Yes' : 'No',
         status: job.isActive ? 'Active' : 'Inactive',
@@ -494,7 +512,8 @@ export const exportJobCsv = async (req: Request, res: Response) => {
       { label: 'Projects', value: 'projects' },
       { label: 'Employment Type', value: 'employmentType' },
       { label: 'Current Status', value: 'currentStatus' },
-      { label: 'Open Positions', value: 'openPositions' },
+      { label: 'Total Positions', value: 'totalPositions' },
+      { label: 'Open Positions', value: 'openPositions' },     
       { label: 'Total Applied', value: 'totalApplied' },
       { label: 'Test Required', value: 'testRequired' },
       { label: 'Status', value: 'status' },
