@@ -7,14 +7,21 @@ import { ERROR_MESSAGES } from '../../../constants/messages';
 // Create Permission
 export const createPermission = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, key, resourceId, description } = req.body;
+    const { name, resourceId, description } = req.body;
     const currentUserId = req.user?.id;
 
     // Validate input
-    if (!name || !key || !resourceId) {
-      errorResponse(res, {}, {}, 'Name, key, and resourceId are required', HTTP_STATUS.BAD_REQUEST);
+    if (!name || !resourceId) {
+      errorResponse(res, {}, {}, 'Name and resourceId are required', HTTP_STATUS.BAD_REQUEST);
       return;
     }
+
+    // Auto-generate key from name: "Create Job" -> "create_job"
+    const key = name
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, '') // Remove special characters
+      .replace(/\s+/g, '_') // Replace spaces with underscores
+      .trim();
 
     if (!currentUserId) {
       errorResponse(res, {}, {}, 'User authentication required', HTTP_STATUS.UNAUTHORIZED);
@@ -240,7 +247,7 @@ export const getPermission = async (req: Request, res: Response): Promise<void> 
 export const updatePermission = async (req: Request, res: Response): Promise<void> => {
   try {
     const { permissionId } = req.params;
-    const { name, key, resourceId, description } = req.body;
+    const { name, resourceId, description } = req.body;
     const currentUserId = req.user?.id;
 
     if (!permissionId) {
@@ -275,24 +282,12 @@ export const updatePermission = async (req: Request, res: Response): Promise<voi
       }
     }
 
-    // Check if new key conflicts with existing permissions (if key is being changed)
-    if (key && key !== existingPermission.key) {
-      const keyConflict = await prisma.permission.findUnique({
-        where: { key }
-      });
-
-      if (keyConflict) {
-        errorResponse(res, {}, {}, 'Permission with this key already exists', HTTP_STATUS.BAD_REQUEST);
-        return;
-      }
-    }
 
     const updatedPermission = await prisma.$transaction(async (tx) => {
       const updated = await tx.permission.update({
         where: { id: permissionId },
         data: {
           ...(name && { name }),
-          ...(key && { key }),
           ...(resourceId && { resourceId }),
           ...(description && { description })
         },
@@ -316,7 +311,6 @@ export const updatePermission = async (req: Request, res: Response): Promise<voi
             permissionId: updated.id,
             changes: {
               ...(name && name !== existingPermission.name && { name: { old: existingPermission.name, new: name } }),
-              ...(key && key !== existingPermission.key && { key: { old: existingPermission.key, new: key } }),
               ...(resourceId && resourceId !== existingPermission.resourceId && { resourceId: { old: existingPermission.resourceId, new: resourceId } }),
               ...(description && description !== existingPermission.description && { description: { old: existingPermission.description, new: description } }),
             }
