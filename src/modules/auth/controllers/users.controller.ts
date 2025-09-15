@@ -552,7 +552,7 @@ export const azureCallback = async (req: Request, res: Response): Promise<void> 
         const created = await tx.user.create({
           data: {
             name: name || email || "Azure User",
-            email: email ?? null,
+            email: email || "",
             password: 'Vrize#1232025*', // SSO-only
             azureOid: oid,
             azureTid: tid,
@@ -678,8 +678,8 @@ export const completeAzureLogin = async (req: Request, res: Response): Promise<v
         const created = await tx.user.create({
           data: {
             name: name || email || "Azure User",
-            email: email ?? null,
-            password: null,          // SSO only
+            email: email || "",
+            password: '',          // SSO only - placeholder password
             azureOid: oid,
             azureTid: tid,
           },
