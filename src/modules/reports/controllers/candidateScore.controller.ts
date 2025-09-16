@@ -249,7 +249,6 @@ export async function candidateTestStartedHandler(req: Request, res: Response) {
       rawWebhook,
     } = req.body || {};
 
-    // Basic validation
     if (!accessKey || !email) {
       return errorResponse(res, {}, {}, "accessKey and email required", HTTP_STATUS.BAD_REQUEST);
     }
