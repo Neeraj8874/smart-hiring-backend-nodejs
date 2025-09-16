@@ -11,7 +11,7 @@ router.get('/', verifyToken, getJobReports);
 router.post('/',verifyToken, getJobReports);
 
 // GET /api/reports/jobs/export
-router.get('/export', exportJobCsv);
+router.get('/export',verifyToken, exportJobCsv);
 
 export default router;
 
