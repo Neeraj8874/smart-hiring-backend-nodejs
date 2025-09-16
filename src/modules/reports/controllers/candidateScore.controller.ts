@@ -57,42 +57,35 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       page = '1',
       limit = '10',
       search = '',
-      jobId,
-      customerId,
-      jobRoleId,
+      jobIds, // Changed from jobId to jobIds
+      customerIds, // Changed from customerId to customerIds
+      jobRoleIds,
       passed,
-      testStatus,
+      testStatuses, // Changed from testStatus to testStatuses
       sortBy = 'createdAt',
       order = 'desc',
       from,
       to,
-    } = req.query;
-
+    } = req.body;
     const pageNumber = Math.max(1, parseInt(page as string, 10) || 1);
     const pageSize = Math.min(100, Math.max(1, parseInt(limit as string, 10) || 10));
     const skip = (pageNumber - 1) * pageSize;
     const direction = (order as string).toLowerCase() === 'asc' ? 'asc' : 'desc';
-
     const reportWhere: any = {
       isActive: true,
     };
-
     if (from || to) {
       reportWhere.createdAt = {};
       if (from) reportWhere.createdAt.gte = new Date(from as string);
       if (to) reportWhere.createdAt.lte = new Date(to as string);
     }
-
     if (passed !== undefined) {
-      if (passed === 'true' || passed === 'false') {
-        reportWhere.passed = passed === 'true';
+      if (passed === 'true' || passed === 'false' || passed === true || passed === false) {
+        reportWhere.passed = passed === 'true' || passed === true;
       } else {
-        return errorResponse(res, null, {},'Invalid passed value, must be true or false', HTTP_STATUS.BAD_REQUEST);
+        return errorResponse(res, null, {}, 'Invalid passed value, must be true or false', HTTP_STATUS.BAD_REQUEST);
       }
     }
-
-    const doFilterTestStatus = !!testStatus;
-
     const searchTerm = (search as string)?.trim();
     const searchFilters: any[] = [];
     if (searchTerm) {
@@ -104,19 +97,36 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
         { candidateJob: { job: { jobRole: { name: { contains: s, mode: 'insensitive' } } } } },
         { candidateJob: { job: { customer: { name: { contains: s, mode: 'insensitive' } } } } },
       );
-
       if (isValidStatus(s)) {
         searchFilters.push({ candidateJob: { currentStatus: { status: { equals: s.toUpperCase() as any } } } });
       }
     }
 
-    if (jobId || customerId || jobRoleId) {
+    // Handle multiple filter parameters
+    if (jobIds || customerIds || jobRoleIds) {
       reportWhere.candidateJob = { isActive: true };
-      if (jobId) reportWhere.candidateJob.jobId = jobId as string;
-      if (customerId) reportWhere.candidateJob.job = { customerId: customerId as string };
-      if (jobRoleId) {
-        if (!reportWhere.candidateJob.job) reportWhere.candidateJob.job = {};
-        reportWhere.candidateJob.job.jobRoleId = jobRoleId as string;
+
+      if (jobIds) {
+        const ids = Array.isArray(jobIds) ? jobIds.filter(Boolean) : [jobIds].filter(Boolean);
+        if (ids.length > 0) {
+          reportWhere.candidateJob.jobId = { in: ids };
+        }
+      }
+
+      if (customerIds) {
+        const ids = Array.isArray(customerIds) ? customerIds.filter(Boolean) : [customerIds].filter(Boolean);
+        if (ids.length > 0) {
+          if (!reportWhere.candidateJob.job) reportWhere.candidateJob.job = {};
+          reportWhere.candidateJob.job.customerId = { in: ids };
+        }
+      }
+
+      if (jobRoleIds) {
+        const ids = Array.isArray(jobRoleIds) ? jobRoleIds.filter(Boolean) : [jobRoleIds].filter(Boolean);
+        if (ids.length > 0) {
+          if (!reportWhere.candidateJob.job) reportWhere.candidateJob.job = {};
+          reportWhere.candidateJob.job.jobRoleId = { in: ids };
+        }
       }
     }
 
@@ -147,7 +157,6 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       default:
         orderBy = { createdAt: 'desc' };
     }
-
     const [reports, total] = await Promise.all([
       prisma.candidateTestReport.findMany({
         where: reportWhere,
@@ -175,16 +184,12 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       }),
       prisma.candidateTestReport.count({ where: reportWhere }),
     ]);
-
     const mapped = (reports as any[]).map(r => {
       const cj = r.candidateJob || {};
       const candidate = cj.candidate || {};
       const job = cj.job || {};
-
       const pdfUrl = extractPdfUrlFromReportData(r.reportData, r.pdf_report_url ?? r.pdfReportUrl ?? null);
-
       const testTaken: boolean = !!cj.testSentAt;
-
       let resolvedTestStatus: string | null = null;
       try {
         const rd = (typeof r.reportData === 'string') ? JSON.parse(r.reportData) : r.reportData;
@@ -195,7 +200,6 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       if (!resolvedTestStatus) {
         resolvedTestStatus = (r.passed === true) ? 'PASS' : (r.passed === false ? 'FAIL' : null);
       }
-
       return {
         candidateTestReportId: r.id,
         candidateJobId: r.candidateJobId,
@@ -213,14 +217,23 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
         updatedAt: r.updatedAt,
       };
     });
-
     let finalData = mapped;
-    if (testStatus && doFilterTestStatus) {
-      const want = (testStatus as string).toLowerCase();
-      finalData = mapped.filter(item => {
-        const ts = (item.testStatus || '').toString().toLowerCase();
-        return ts === want;
-      });
+
+    // Handle multiple testStatuses
+    if (testStatuses) {
+      const statuses = Array.isArray(testStatuses)
+        ? testStatuses.map(s => s.toString().toLowerCase())
+        : [testStatuses.toString().toLowerCase()];
+
+      // Filter out empty statuses
+      const validStatuses = statuses.filter(s => s.trim() !== '');
+
+      if (validStatuses.length > 0) {
+        finalData = mapped.filter(item => {
+          const ts = (item.testStatus || '').toString().toLowerCase();
+          return validStatuses.includes(ts);
+        });
+      }
     }
 
     successResponse(res, {
@@ -232,7 +245,6 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       hasPrevPage: pageNumber > 1,
       reports: finalData,
     });
-
   } catch (error) {
     console.error('Error fetching candidate test reports:', error);
     errorResponse(res, error, 'Failed to fetch candidate test reports');
@@ -269,7 +281,7 @@ export async function candidateTestStartedHandler(req: Request, res: Response) {
         where: { reportData: { path: ["candidate_instance_id"], equals: candidateInstanceId } }
       });
       if (report) {
-        candidateJob = await prisma.candidateJob.findUnique({ where: { id: report.candidateJobId }, include: { candidate: true }});
+        candidateJob = await prisma.candidateJob.findUnique({ where: { id: report.candidateJobId }, include: { candidate: true } });
       }
     }
 
