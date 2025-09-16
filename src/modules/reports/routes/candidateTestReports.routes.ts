@@ -6,7 +6,7 @@ const router = Router();
 
 
 router.get('/', getCandidateTestReports);
-router.post('/started', verifyToken, candidateTestStartedHandler);
+router.post('/started', candidateTestStartedHandler);
 
 // GET /api/reports/candidates/export - for CSV export
 // router.get('/export',verifyToken, exportCandidateTestReportCsv);
