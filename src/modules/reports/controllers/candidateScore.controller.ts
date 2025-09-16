@@ -183,14 +183,7 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
 
       const pdfUrl = extractPdfUrlFromReportData(r.reportData, r.pdf_report_url ?? r.pdfReportUrl ?? null);
 
-      let testTaken: string | null = null;
-      try {
-        const rd = (typeof r.reportData === 'string') ? JSON.parse(r.reportData) : r.reportData;
-        testTaken = rd?.testName || rd?.assessmentName || rd?.test?.name || null;
-      } catch (e) {
-        testTaken = null;
-      }
-      if (!testTaken) testTaken = job?.jobRole?.name || job?.jobSummary || null;
+      const testTaken: boolean = !!cj.testSentAt;
 
       let resolvedTestStatus: string | null = null;
       try {
@@ -245,3 +238,75 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
     errorResponse(res, error, 'Failed to fetch candidate test reports');
   }
 };
+
+export async function candidateTestStartedHandler(req: Request, res: Response) {
+  try {
+    const {
+      accessKey,
+      email,
+      candidateInstanceId,
+      startTime,
+      rawWebhook,
+    } = req.body || {};
+
+    // Basic validation
+    if (!accessKey || !email) {
+      return errorResponse(res, {}, {}, "accessKey and email required", HTTP_STATUS.BAD_REQUEST);
+    }
+
+    const idem = req.header("X-Idempotency-Key") ?? `mtl:start:${accessKey}:${email}`;
+
+    let candidateJob = await prisma.candidateJob.findFirst({
+      where: {
+        scheduleAccessKey: accessKey,
+        isActive: true,
+        candidate: { email, isActive: true },
+      },
+      include: { candidate: true },
+    });
+
+    if (!candidateJob && candidateInstanceId) {
+      const report = await prisma.candidateTestReport.findFirst({
+        where: { reportData: { path: ["candidate_instance_id"], equals: candidateInstanceId } }
+      });
+      if (report) {
+        candidateJob = await prisma.candidateJob.findUnique({ where: { id: report.candidateJobId }, include: { candidate: true }});
+      }
+    }
+
+    if (!candidateJob) {
+      return errorResponse(res, {}, {}, "CandidateJob not found for accessKey+email", HTTP_STATUS.NOT_FOUND);
+    }
+
+    if (candidateJob.testSentAt) {
+      return successResponse(res, { candidateJobId: candidateJob.id, alreadyStarted: true }, {}, "Already started", HTTP_STATUS.OK);
+    }
+
+    let startDate: Date;
+    if (startTime) {
+      const asNum = Number(startTime);
+      if (!Number.isNaN(asNum) && String(startTime).length <= 13) {
+        startDate = new Date(asNum * (String(asNum).length <= 10 ? 1000 : 1));
+      } else {
+        const parsed = new Date(String(startTime));
+        startDate = isNaN(parsed.getTime()) ? new Date() : parsed;
+      }
+    } else {
+      startDate = new Date();
+    }
+
+    const updated = await prisma.candidateJob.update({
+      where: { id: candidateJob.id },
+      data: {
+        // status: "Test In Progress",
+        testSentAt: startDate,
+        updatedAt: new Date(),
+      },
+    });
+    return successResponse(res, { candidateJobId: candidateJob.id, testStartedAt: updated.testSentAt }, {}, "Candidate marked as Test In Progress", HTTP_STATUS.OK);
+
+  } catch (err: any) {
+    console.error("candidateTestStartedHandler error:", err);
+    return errorResponse(res, {}, { error: err?.message ?? String(err) }, "Failed to process test start", HTTP_STATUS.INTERNAL_SERVER_ERROR);
+  }
+}
