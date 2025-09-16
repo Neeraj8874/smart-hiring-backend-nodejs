@@ -1,315 +1,808 @@
 import { Request, Response } from 'express';
-import { prisma } from '../../../config/db';
 import { successResponse, errorResponse } from '../../../utils/response';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
-import { Parser } from 'json2csv';
+import { prisma } from '../../../config/db';
 
-// New function to get all candidates with comprehensive data
+// Enhanced function to get all candidates with comprehensive multi-filter support
 export const getAllCandidates = async (req: Request, res: Response) => {
   try {
+    // Extract parameters from query string (GET) or body (POST)
+    const params = req.method === 'GET' ? req.query : req.body;
+    
     const {
       search,
       page = 1,
-      limit = 10
-    } = req.query;
+      limit = 10,
+      // Multi-filter parameters (arrays)
+      customerIds = [],
+      statuses = [],
+      projectIds = [],
+      workTypeIds = [],
+      jobRoleIds = [],
+      countryIds = [],
+      employmentTypeIds = [],
+      qualificationIds = [],
+      skillIds = [],
+      skillLevelIds = [],
+      minSalary,
+      maxSalary,
+      isTestRequired
+    } = params;
 
     const pageNum = parseInt(page as string) || 1;
     const limitNum = parseInt(limit as string) || 10;
     const offset = (pageNum - 1) * limitNum;
 
-    // Build where clause for search
-    // Search functionality supports:
-    // - name: candidate first name or last name
-    // - email: candidate email
-    // - customer.name: customer name
-    // - customer.project.name: project name
-    const whereClause: any = {};
+    // Build where clause for candidates
+    const whereClause: any = {
+      isActive: true
+    };
 
+    // Enhanced Search with multiple terms and full name support
     if (search) {
-      const searchTerm = search as string;
-      const searchConditions = [
-        // Search by candidate name
-        { firstName: { contains: searchTerm, mode: 'insensitive' } },
-        { lastName: { contains: searchTerm, mode: 'insensitive' } },
-        { email: { contains: searchTerm, mode: 'insensitive' } },
-        // Search by customer name through candidateJobs
-        {
-          candidateJobs: {
-            some: {
-              job: {
-                customer: {
-                  name: { contains: searchTerm, mode: 'insensitive' }
-                }
+      const searchTerms = Array.isArray(search) 
+        ? search.filter(term => term && typeof term === 'string' && term.trim().length > 0)
+        : typeof search === 'string' && search.trim() ? [search.trim()] : [];
+
+      if (searchTerms.length > 0) {
+        whereClause.OR = searchTerms.map(searchTerm => {
+          const searchConditions: any[] = [
+            // Individual field searches
+            { firstName: { contains: searchTerm, mode: 'insensitive' } },
+            { lastName: { contains: searchTerm, mode: 'insensitive' } },
+            { email: { contains: searchTerm, mode: 'insensitive' } },
+            { phone: { contains: searchTerm, mode: 'insensitive' } }
+          ];
+
+          // Full name search - split search term into words and match firstName + lastName
+          const words = (searchTerm as string).trim().split(/\s+/).filter((word: string) => word.length > 0);
+          if (words.length >= 2) {
+            // For multi-word searches, try different combinations
+            for (let i = 0; i < words.length; i++) {
+              for (let j = i + 1; j < words.length; j++) {
+                const firstName = words[i];
+                const lastName = words[j];
+                
+                // Match firstName in firstName field AND lastName in lastName field
+                searchConditions.push({
+                  AND: [
+                    { firstName: { contains: firstName, mode: 'insensitive' } },
+                    { lastName: { contains: lastName, mode: 'insensitive' } }
+                  ]
+                });
+                
+                // Also try reverse order (lastName in firstName field AND firstName in lastName field)
+                searchConditions.push({
+                  AND: [
+                    { firstName: { contains: lastName, mode: 'insensitive' } },
+                    { lastName: { contains: firstName, mode: 'insensitive' } }
+                  ]
+                });
               }
             }
           }
-        },
-        // Search by project name through candidateJobs
-        {
-          candidateJobs: {
-            some: {
-              job: {
-                customer: {
-                  projects: {
-                    some: {
-                      name: { contains: searchTerm, mode: 'insensitive' }
-                    }
-                  }
+
+          // Search through job applications
+          searchConditions.push({
+            candidateJobs: {
+              some: {
+                job: {
+                  OR: [
+                    { jobId: { contains: searchTerm, mode: 'insensitive' } },
+                    { description: { contains: searchTerm, mode: 'insensitive' } },
+                    { jobSummary: { contains: searchTerm, mode: 'insensitive' } },
+                    { jobRole: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { jobType: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { country: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { customer: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { employmentType: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { workingCondition: { name: { contains: searchTerm, mode: 'insensitive' } } }
+                  ]
                 }
               }
             }
-          }
-        },
-        // Job Type name
-        {
-          candidateJobs: {
+          });
+
+          return { OR: searchConditions };
+        });
+      }
+    }
+
+    // Multi-select filters with proper array handling
+    const arrayFilters = [
+      { field: 'customerIds', values: customerIds },
+      { field: 'projectIds', values: projectIds },
+      { field: 'workTypeIds', values: workTypeIds },
+      { field: 'jobRoleIds', values: jobRoleIds },
+      { field: 'countryIds', values: countryIds },
+      { field: 'employmentTypeIds', values: employmentTypeIds }
+    ];
+
+    // Apply filters through candidateJobs relation
+    const candidateJobFilters: any = {};
+
+    // Customer filter
+    const validCustomerIds = Array.isArray(customerIds) 
+      ? customerIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validCustomerIds.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        customerId: { in: validCustomerIds }
+      };
+    }
+
+    // Project filter (through customer.projects)
+    const validProjectIds = Array.isArray(projectIds) 
+      ? projectIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validProjectIds.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        customer: {
+          ...candidateJobFilters.job?.customer,
+          projects: {
             some: {
-              job: {
-                jobType: {
-                  is: {
-                    name: { contains: searchTerm, mode: 'insensitive' }
-                  }
-                }
-              }
+              id: { in: validProjectIds }
             }
           }
         }
-      ];
+      };
+    }
 
-      // Only add status search if the search term matches a valid enum value
-      const validStatuses = ['APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED', 'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 'ON_HOLD', 'CLOSED'];
-      if (validStatuses.includes(searchTerm.toUpperCase())) {
-        searchConditions.push({
-          candidateJobs: {
+    // WorkType filter (jobType) - filter by job type names instead of IDs
+    const validWorkTypeNames = Array.isArray(workTypeIds) 
+      ? workTypeIds.filter(name => name && typeof name === 'string') 
+      : [];
+    
+    if (validWorkTypeNames.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        jobType: {
+          name: { in: validWorkTypeNames }
+        }
+      };
+    }
+
+    // Job Role filter
+    const validJobRoleIds = Array.isArray(jobRoleIds) 
+      ? jobRoleIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validJobRoleIds.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        jobRoleId: { in: validJobRoleIds }
+      };
+    }
+
+    // Country filter
+    const validCountryIds = Array.isArray(countryIds) 
+      ? countryIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validCountryIds.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        countryId: { in: validCountryIds }
+      };
+    }
+
+    // Employment Type filter
+    const validEmploymentTypeIds = Array.isArray(employmentTypeIds) 
+      ? employmentTypeIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validEmploymentTypeIds.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        employmentTypeId: { in: validEmploymentTypeIds }
+      };
+    }
+
+    // Status filter (using CandidateJobStatusValue enum)
+    const validStatuses = Array.isArray(statuses) 
+      ? statuses.filter(s => [
+          'APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED',
+          'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 
+          'ON_HOLD', 'CLOSED'
+        ].includes(s)) 
+      : [];
+    
+    if (validStatuses.length > 0) {
+      candidateJobFilters.currentStatus = {
+        status: { in: validStatuses }
+      };
+    }
+
+    // Skills filter
+    const validSkillIds = Array.isArray(skillIds) 
+      ? skillIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validSkillIds.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        jobSkills: {
+          some: {
+            isActive: true,
+            skillId: { in: validSkillIds }
+          }
+        }
+      };
+    }
+
+    // Skill Level filter
+    const validSkillLevelIds = Array.isArray(skillLevelIds) 
+      ? skillLevelIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validSkillLevelIds.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        jobSkills: {
+          some: {
+            ...candidateJobFilters.job?.jobSkills?.some,
+            isActive: true,
+            skillLevelId: { in: validSkillLevelIds }
+          }
+        }
+      };
+    }
+
+    // Qualifications filter
+    const validQualificationIds = Array.isArray(qualificationIds) 
+      ? qualificationIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validQualificationIds.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        jobDetails: {
+          jobDetailQualifications: {
             some: {
-              currentStatus: {
-                is: {
-                  status: searchTerm.toUpperCase() as any
+              isActive: true,
+              qualificationId: { in: validQualificationIds }
+            }
+          }
+        }
+      };
+    }
+
+    // Salary range filter
+    if (minSalary || maxSalary) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        jobDetails: {
+          ...candidateJobFilters.job?.jobDetails,
+          AND: candidateJobFilters.job?.jobDetails?.AND || []
+        }
+      };
+      
+      if (minSalary) {
+        candidateJobFilters.job.jobDetails.AND.push({
+          minSalary: { gte: parseInt(minSalary as string) }
+        });
+      }
+      
+      if (maxSalary) {
+        candidateJobFilters.job.jobDetails.AND.push({
+          maxSalary: { lte: parseInt(maxSalary as string) }
+        });
+      }
+    }
+
+    // Boolean filters
+    if (typeof isTestRequired === 'boolean') {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        isTestRequired: isTestRequired
+      };
+    } else if (isTestRequired !== undefined) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        isTestRequired: isTestRequired === 'true'
+      };
+    }
+
+    // Apply candidateJob filters if any exist
+    if (Object.keys(candidateJobFilters).length > 0) {
+      whereClause.candidateJobs = {
+        some: candidateJobFilters
+      };
+    }
+
+
+    // Fetch candidates with all related data
+    let candidates, totalCount;
+    try {
+      [candidates, totalCount] = await Promise.all([
+        prisma.candidate.findMany({
+          where: whereClause,
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            phone: true,
+            createdAt: true,
+            updatedAt: true,
+            
+            // Job applications
+            candidateJobs: {
+              select: {
+                id: true,
+                testLink: true,
+                testSentAt: true,
+                testCompletedAt: true,
+                createdAt: true,
+                updatedAt: true,
+                currentStatus: {
+                  select: {
+                    id: true,
+                    status: true,
+                    createdAt: true
+                  }
+                },
+                
+                // Job details
+                job: {
+                  select: {
+                    id: true,
+                    jobId: true,
+                    description: true,
+                    jobSummary: true,
+                    isTestRequired: true,
+                    jobRole: {
+                      select: {
+                        id: true,
+                        name: true
+                      }
+                    },
+                    customer: {
+                      select: {
+                        id: true,
+                        name: true,
+                        projects: {
+                          select: {
+                            id: true,
+                            name: true
+                          }
+                        }
+                      }
+                    },
+                    jobType: {
+                      select: {
+                        id: true,
+                        name: true
+                      }
+                    },
+                    country: {
+                      select: {
+                        id: true,
+                        name: true,
+                        currency: true,
+                        currencySymbol: true
+                      }
+                    },
+                    employmentType: {
+                      select: {
+                        id: true,
+                        name: true
+                      }
+                    },
+                    workingCondition: {
+                      select: {
+                        id: true,
+                        name: true
+                      }
+                    },
+                    currentStatus: {
+                      select: {
+                        status: true
+                      }
+                    },
+                    jobDetails: {
+                      select: {
+                        minSalary: true,
+                        maxSalary: true
+                      }
+                    }
+                  }
+                },
+                
+                // Test reports
+                testReports: {
+                  select: {
+                    id: true,
+                    reportData: true,
+                    score: true,
+                    passed: true,
+                    createdAt: true
+                  }
                 }
               }
             }
-          }
-        } as any);
-      }
-      whereClause.OR = searchConditions;
+          },
+          orderBy: [
+            { createdAt: 'desc' },
+            { firstName: 'asc' },
+            { lastName: 'asc' }
+          ],
+          skip: offset,
+          take: limitNum
+        }),
+        prisma.candidate.count({ where: whereClause })
+      ]);
+    } catch (dbError) {
+      console.error('Database query error:', dbError);
+      return errorResponse(
+        res,
+        {},
+        dbError,
+        'Failed to fetch candidate reports',
+        HTTP_STATUS.INTERNAL_SERVER_ERROR
+      );
     }
 
-    // Build candidateJobs filter based on search term
-    let candidateJobsFilter: any = {};
-    if (search) {
-      const searchTerm = search as string;
-      const validStatuses = ['APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED', 'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 'ON_HOLD', 'CLOSED'];
-      if (validStatuses.includes(searchTerm.toUpperCase())) {
-        candidateJobsFilter.currentStatus = {
-          is: {
-            status: searchTerm.toUpperCase() as any
-          }
-        };
+    // Transform the data for better readability
+    const results = candidates.map(candidate => {
+      // Filter applications based on active filters
+      let filteredApplications = candidate.candidateJobs;
+      
+      // If customer filter is applied, show only applications from that customer
+      if (validCustomerIds.length > 0) {
+        filteredApplications = candidate.candidateJobs.filter((cj: any) => 
+          validCustomerIds.includes(cj.job.customer.id)
+        );
       }
-    }
+      
+      // If project filter is applied, show only applications from those projects
+      if (validProjectIds.length > 0) {
+        filteredApplications = filteredApplications.filter((cj: any) => 
+          cj.job.customer.projects.some((project: any) => 
+            validProjectIds.includes(project.id)
+          )
+        );
+      }
+      
+      // If workType filter is applied, show only applications with those work types
+      if (validWorkTypeNames.length > 0) {
+        filteredApplications = filteredApplications.filter((cj: any) => 
+          validWorkTypeNames.includes(cj.job.jobType.name)
+        );
+      }
+      
+      // If status filter is applied, show only applications with those statuses
+      if (validStatuses.length > 0) {
+        filteredApplications = filteredApplications.filter((cj: any) => 
+          validStatuses.includes(cj.currentStatus?.status)
+        );
+      }
+      
+      // If jobRole filter is applied, show only applications for those roles
+      if (validJobRoleIds.length > 0) {
+        filteredApplications = filteredApplications.filter((cj: any) => 
+          validJobRoleIds.includes(cj.job.jobRole.id)
+        );
+      }
+      
+      // If country filter is applied, show only applications from those countries
+      if (validCountryIds.length > 0) {
+        filteredApplications = filteredApplications.filter((cj: any) => 
+          validCountryIds.includes(cj.job.country.id)
+        );
+      }
+      
+      // If employmentType filter is applied, show only applications with those employment types
+      if (validEmploymentTypeIds.length > 0) {
+        filteredApplications = filteredApplications.filter((cj: any) => 
+          cj.job.employmentType && validEmploymentTypeIds.includes(cj.job.employmentType.id)
+        );
+      }
 
-    // Fetch candidates with selected details
-    const [candidates, totalCount] = await Promise.all([
-      prisma.candidate.findMany({
-        where: whereClause,
-        include: {
-          candidateJobs: {
-            where: candidateJobsFilter,
-            include: {
-              job: {
-                include: {
-                  jobRole: true,
-                  jobType: true,
-                  country: true,
-                  customer: {
-                    include: {
-                      projects: true
-                    }
-                  },
-                  employmentType: true,
-                  currentStatus: true
-                }
-              },
-              currentStatus: true,
-              // statuses: true,
-              resumes: true,
-              testReports: true,
-              offerLetters: true
-            }
-          }
-        },
-        orderBy: { createdAt: "desc" },
-        skip: offset,
-        take: limitNum
-      }),
-      prisma.candidate.count({ where: whereClause })
-    ]);
-
-    // Transform data to match frontend expectations
-    const results = candidates.map((candidate: any) => ({
-      id: candidate.id,
-      firstName: candidate.firstName,
-      lastName: candidate.lastName,
-      email: candidate.email,
-      phone: candidate.phone,
-      isActive: candidate.isActive,
-      createdAt: candidate.createdAt,
-      updatedAt: candidate.updatedAt,
-      deletedAt: candidate.deletedAt,
-      candidateJobs: candidate.candidateJobs.map((cj: any) => ({
-        id: cj.id,
-        candidateId: cj.candidateId,
-        jobId: cj.jobId,
-        currentStatusId: cj.currentStatusId,
-        testLink: cj.testLink,
-        testSentAt: cj.testSentAt,
-        testCompletedAt: cj.testCompletedAt,
-        createdAt: cj.createdAt,
-        updatedAt: cj.updatedAt,
-        deletedAt: cj.deletedAt,
-        isActive: cj.isActive,
-        scheduleAccessKey: cj.scheduleAccessKey,
-        job: {
-          id: cj.job.id,
-          jobId: cj.job.jobId,
-          description: cj.job.description,
-          jobSummary: cj.job.jobSummary,
-          isTestRequired: cj.job.isTestRequired,
-          totalPositions: cj.job.totalPositions,
-          isActive: cj.job.isActive,
-          createdAt: cj.job.createdAt,
-          updatedAt: cj.job.updatedAt,
-          deletedAt: cj.job.deletedAt,
-          jobRole: cj.job.jobRole,
-          country: cj.job.country,
-          jobType: cj.job.jobType,
-          customer: cj.job.customer,
-          employmentType: cj.job.employmentType,
-          currentStatus: cj.job.currentStatus
-        },
-        currentStatus: cj.currentStatus || null,
-        // statuses: cj.statuses || [],
-        resumes: cj.resumes.map((r: any) => ({
-          resumeUrl: r.resumeUrl,
-          skill: r.parsedData?.skill || [],
-          isActive: r.isActive
-        })),
-        testReports: cj.testReports ? [{
-          id: cj.testReports.id,
-          candidateJobId: cj.testReports.candidateJobId,
-          reportData: cj.testReports.reportData,
-          score: cj.testReports.score,
-          passed: cj.testReports.passed,
-          createdAt: cj.testReports.createdAt,
-          updatedAt: cj.testReports.updatedAt,
-          isActive: cj.testReports.isActive
-        }] : [],
-        offerLetters: cj.offerLetters || []
-      })),
-    }));
+      return {
+        id: candidate.id,
+        firstName: candidate.firstName,
+        lastName: candidate.lastName,
+        email: candidate.email,
+        phone: candidate.phone,
+        createdAt: candidate.createdAt,
+        updatedAt: candidate.updatedAt,
+        
+        // Job applications summary (filtered)
+        totalApplications: filteredApplications.length,
+        
+        // Job applications details (filtered)
+        applications: filteredApplications.map((cj: any) => ({
+          id: cj.id,
+          status: cj.currentStatus?.status || 'UNKNOWN',
+          currentStatus: cj.currentStatus,
+          testLink: cj.testLink,
+          testSentAt: cj.testSentAt,
+          testCompletedAt: cj.testCompletedAt,
+          createdAt: cj.createdAt,
+          updatedAt: cj.updatedAt,
+          
+          // Job info
+          job: {
+            id: cj.job.id,
+            jobId: cj.job.jobId,
+            description: cj.job.description,
+            jobSummary: cj.job.jobSummary,
+            isTestRequired: cj.job.isTestRequired,
+            jobRole: cj.job.jobRole,
+            customer: (() => {
+              // Filter projects based on selected projectIds
+              let filteredCustomer = cj.job.customer;
+              if (validProjectIds.length > 0 && cj.job.customer?.projects) {
+                filteredCustomer = {
+                  ...cj.job.customer,
+                  projects: cj.job.customer.projects.filter((project: any) => 
+                    validProjectIds.includes(project.id)
+                  )
+                };
+              }
+              return filteredCustomer;
+            })(),
+            jobType: cj.job.jobType,
+            country: cj.job.country,
+            employmentType: cj.job.employmentType,
+            workingCondition: cj.job.workingCondition,
+            currentStatus: cj.job.currentStatus,
+            salary: cj.job.jobDetails ? {
+              minSalary: cj.job.jobDetails.minSalary,
+              maxSalary: cj.job.jobDetails.maxSalary,
+              workingConditionNote: cj.job.jobDetails.workingConditionNote
+            } : null
+          },
+          
+          // Resumes removed as requested
+          
+          // Test reports
+          testReports: cj.testReports
+        }))
+      };
+    });
 
     const totalPages = Math.ceil(totalCount / limitNum);
-
+    
     return successResponse(res, {
       totalRecords: totalCount,
       page: pageNum,
       pageSize: limitNum,
       totalPages,
       results
-    });
+    }, 'Candidate reports fetched successfully');
 
   } catch (error) {
+    console.error('Error in getAllCandidates:', error);
     return errorResponse(
       res,
       {},
       error,
-      "Failed to fetch candidate data",
+      'Failed to fetch candidate data',
       HTTP_STATUS.INTERNAL_SERVER_ERROR
     );
   }
 };
 
-// Export Candidates to CSV
+// Export candidates to CSV
 export const exportCandidateCsv = async (req: Request, res: Response) => {
   try {
+    // Test database connection first
+    try {
+      await prisma.$connect();
+    } catch (dbError) {
+      console.error('Database connection error:', dbError);
+      return errorResponse(
+        res,
+        {},
+        dbError,
+        'Database connection failed',
+        HTTP_STATUS.BAD_GATEWAY
+      );
+    }
+
+    // Extract parameters from query string
     const {
-      search = '',
-      customerId,
-      jobTypeId,
-      status,
-      isActive = 'true'
+      search,
+      customerIds = [],
+      statuses = [],
+      projectIds = [],
+      workTypeIds = [],
+      jobRoleIds = [],
+      countryIds = [],
+      employmentTypeIds = [],
+      qualificationIds = [],
+      skillIds = [],
+      skillLevelIds = [],
+      minSalary,
+      maxSalary,
+      isTestRequired
     } = req.query;
 
-    // Build where clause for candidate search
+    // Build where clause for candidates (similar to getAllCandidates)
     const whereClause: any = {
-      isActive: isActive === 'true'
+      isActive: true
     };
 
-    // Apply search filter
+    // Enhanced Search with multiple terms and full name support
     if (search) {
-      whereClause.OR = [
-        // Search by candidate name
-        { firstName: { contains: search as string, mode: 'insensitive' } },
-        { lastName: { contains: search as string, mode: 'insensitive' } },
-        { email: { contains: search as string, mode: 'insensitive' } },
-        // Search by customer name through candidateJobs
-        {
-          candidateJobs: {
-            some: {
-              job: {
-                customer: {
-                  name: { contains: search as string, mode: 'insensitive' }
-                }
+      const searchTerms = Array.isArray(search) 
+        ? search.filter(term => term && typeof term === 'string' && term.trim().length > 0)
+        : typeof search === 'string' && search.trim() ? [search.trim()] : [];
+
+      if (searchTerms.length > 0) {
+        whereClause.OR = searchTerms.map(searchTerm => {
+          const searchConditions: any[] = [
+            // Individual field searches
+            { firstName: { contains: searchTerm, mode: 'insensitive' } },
+            { lastName: { contains: searchTerm, mode: 'insensitive' } },
+            { email: { contains: searchTerm, mode: 'insensitive' } },
+            { phone: { contains: searchTerm, mode: 'insensitive' } }
+          ];
+
+          // Full name search - split search term into words and match firstName + lastName
+          const words = (searchTerm as string).trim().split(/\s+/).filter((word: string) => word.length > 0);
+          if (words.length >= 2) {
+            // For multi-word searches, try different combinations
+            for (let i = 0; i < words.length; i++) {
+              for (let j = i + 1; j < words.length; j++) {
+                const firstName = words[i];
+                const lastName = words[j];
+                
+                // Match firstName in firstName field AND lastName in lastName field
+                searchConditions.push({
+                  AND: [
+                    { firstName: { contains: firstName, mode: 'insensitive' } },
+                    { lastName: { contains: lastName, mode: 'insensitive' } }
+                  ]
+                });
+                
+                // Also try reverse order (lastName in firstName field AND firstName in lastName field)
+                searchConditions.push({
+                  AND: [
+                    { firstName: { contains: lastName, mode: 'insensitive' } },
+                    { lastName: { contains: firstName, mode: 'insensitive' } }
+                  ]
+                });
               }
             }
           }
-        },
-        // Search by project name through candidateJobs
-        {
-          candidateJobs: {
-            some: {
-              job: {
-                customer: {
-                  projects: {
-                    some: {
-                      name: { contains: search as string, mode: 'insensitive' }
-                    }
-                  }
+
+          // Search through job applications
+          searchConditions.push({
+            candidateJobs: {
+              some: {
+                job: {
+                  OR: [
+                    { jobId: { contains: searchTerm, mode: 'insensitive' } },
+                    { description: { contains: searchTerm, mode: 'insensitive' } },
+                    { jobSummary: { contains: searchTerm, mode: 'insensitive' } },
+                    { jobRole: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { jobType: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { country: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { customer: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { employmentType: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { workingCondition: { name: { contains: searchTerm, mode: 'insensitive' } } }
+                  ]
                 }
               }
+            }
+          });
+
+          return { OR: searchConditions };
+        });
+      }
+    }
+
+    // Build candidateJob filters (similar to getAllCandidates)
+    const candidateJobFilters: any = {};
+
+    // Customer filter
+    const validCustomerIds = Array.isArray(customerIds) 
+      ? customerIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validCustomerIds.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        customerId: { in: validCustomerIds }
+      };
+    }
+
+    // Project filter (through customer.projects)
+    const validProjectIds = Array.isArray(projectIds) 
+      ? projectIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validProjectIds.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        customer: {
+          ...candidateJobFilters.job?.customer,
+          projects: {
+            some: {
+              id: { in: validProjectIds }
             }
           }
         }
-      ];
+      };
     }
 
-    // Fetch candidates with all related data for CSV export
+    // WorkType filter (jobType) - filter by job type names instead of IDs
+    const validWorkTypeNames = Array.isArray(workTypeIds) 
+      ? workTypeIds.filter(name => name && typeof name === 'string') 
+      : [];
+    
+    if (validWorkTypeNames.length > 0) {
+      candidateJobFilters.job = {
+        ...candidateJobFilters.job,
+        jobType: {
+          name: { in: validWorkTypeNames }
+        }
+      };
+    }
+
+    // Status filter (using CandidateJobStatusValue enum)
+    const validStatuses = Array.isArray(statuses) 
+      ? statuses.filter(s => [
+          'APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED',
+          'HIRED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'REJECTED', 
+          'ON_HOLD', 'CLOSED'
+        ].includes(s as string)) 
+      : [];
+    
+    if (validStatuses.length > 0) {
+      candidateJobFilters.currentStatus = {
+        status: { in: validStatuses }
+      };
+    }
+
+    // Apply candidateJob filters if any exist
+    if (Object.keys(candidateJobFilters).length > 0) {
+      whereClause.candidateJobs = {
+        some: candidateJobFilters
+      };
+    }
+
+    // Fetch all candidates for CSV export (no pagination)
     const candidates = await prisma.candidate.findMany({
       where: whereClause,
-      include: {
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        phone: true,
+        createdAt: true,
         candidateJobs: {
-          where: {
-            isActive: true,
-            ...(customerId ? {
-              job: {
-                customerId: customerId as string
+          select: {
+            id: true,
+            testLink: true,
+            testSentAt: true,
+            testCompletedAt: true,
+            createdAt: true,
+            currentStatus: {
+              select: {
+                status: true
               }
-            } : {}),
-            ...(jobTypeId ? {
-              job: {
-                jobTypeId: jobTypeId as string
-              }
-            } : {}),
-            ...(status ? {
-              currentStatus: {
-                status: status as any
-              }
-            } : {})
-          },
-          include: {
+            },
             job: {
-              include: {
+              select: {
+                jobId: true,
+                description: true,
+                jobSummary: true,
+                isTestRequired: true,
                 jobRole: {
+                  select: {
+                    name: true
+                  }
+                },
+                customer: {
                   select: {
                     name: true
                   }
@@ -321,17 +814,9 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
                 },
                 country: {
                   select: {
-                    name: true
-                  }
-                },
-                customer: {
-                  select: {
                     name: true,
-                    projects: {
-                      select: {
-                        name: true
-                      }
-                    }
+                    currency: true,
+                    currencySymbol: true
                   }
                 },
                 employmentType: {
@@ -344,36 +829,17 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
                     name: true
                   }
                 },
+                currentStatus: {
+                  select: {
+                    status: true
+                  }
+                },
                 jobDetails: {
                   select: {
                     minSalary: true,
-                    maxSalary: true,
-                    jobDetailQualifications: {
-                      select: {
-                        qualification: {
-                          select: {
-                            name: true
-                          }
-                        }
-                      }
-                    }
-                  }
-                },
-                jobSkills: {
-                  select: {
-                    type: true,
-                    skill: {
-                      select: {
-                        name: true
-                      }
-                    }
+                    maxSalary: true
                   }
                 }
-              }
-            },
-            currentStatus: {
-              select: {
-                status: true
               }
             },
             testReports: {
@@ -382,190 +848,94 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
                 passed: true,
                 createdAt: true
               }
-            },
-            resumes: {
-              select: {
-                uploadedAt: true
-              },
-              orderBy: {
-                uploadedAt: 'desc'
-              }
             }
           }
         }
       },
-      orderBy: { createdAt: 'desc' }
+      orderBy: [
+        { createdAt: 'desc' },
+        { firstName: 'asc' },
+        { lastName: 'asc' }
+      ]
     });
 
-    // Transform data for CSV export - Comprehensive candidate data
-    const csvData = candidates
-      .filter((candidate: any) => candidate.candidateJobs && candidate.candidateJobs.length > 0) // Only candidates with job applications
-      .flatMap((candidate: any) => 
-        candidate.candidateJobs.map((candidateJob: any) => {
-          try {
-          // Get project names
-          const projectNames = candidateJob.job.customer?.projects
-            ?.map((project: any) => project.name)
-            ?.join(', ') || '';
+    // Transform data for CSV
+    const csvData = candidates.map(candidate => {
+      const primaryApplication = candidate.candidateJobs[0]; // Get first application
+      const job = primaryApplication?.job;
+      const testReport = primaryApplication?.testReports || null; // Get test report (single object)
+      
+      return {
+        'Candidate ID': candidate.id,
+        'First Name': candidate.firstName,
+        'Last Name': candidate.lastName,
+        'Email': candidate.email,
+        'Phone': candidate.phone || '',
+        'Job ID': job?.jobId || '',
+        'Job Description': job?.description || '',
+        'Job Summary': job?.jobSummary || '',
+        'Job Role': job?.jobRole?.name || '',
+        'Customer': job?.customer?.name || '',
+        'Work Type': job?.jobType?.name || '',
+        'Country': job?.country?.name || '',
+        'Employment Type': job?.employmentType?.name || '',
+        'Working Condition': job?.workingCondition?.name || '',
+        'Min Salary': job?.jobDetails?.minSalary || '',
+        'Max Salary': job?.jobDetails?.maxSalary || '',
+        'Currency': job?.country?.currency || '',
+        'Currency Symbol': job?.country?.currencySymbol || '',
+        'Application Status': primaryApplication?.currentStatus?.status || '',
+        'Job Status': job?.currentStatus?.status || '',
+        'Test Required': job?.isTestRequired ? 'Yes' : 'No',
+        'Test Link': primaryApplication?.testLink || '',
+        'Test Sent At': primaryApplication?.testSentAt || '',
+        'Test Completed At': primaryApplication?.testCompletedAt || '',
+        'Test Score': testReport?.score || '',
+        'Test Passed': testReport?.passed ? 'Yes' : 'No',
+        'Test Report Date': testReport?.createdAt || '',
+        'Application Date': primaryApplication?.createdAt || '',
+        'Candidate Created At': candidate.createdAt
+      };
+    });
 
-          // Get salary range
-          const salaryRange = candidateJob.job.jobDetails 
-            ? `${candidateJob.job.jobDetails.minSalary || 'N/A'} - ${candidateJob.job.jobDetails.maxSalary || 'N/A'}`
-            : 'N/A';
+    // Set CSV headers
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="candidates-export-${new Date().toISOString().split('T')[0]}.csv"`);
 
-          // Get qualifications
-          const qualifications = candidateJob.job.jobDetails?.jobDetailQualifications
-            ?.map((q: any) => q.qualification.name)
-            ?.join(', ') || '';
+    // Convert to CSV format
+    if (csvData.length === 0) {
+      return res.status(HTTP_STATUS.OK).send('No data found');
+    }
 
-          // Get primary skills
-          const primarySkills = candidateJob.job.jobSkills
-            ?.filter((js: any) => js.type === 'PRIMARY')
-            ?.map((js: any) => js.skill.name)
-            ?.join(', ') || '';
-
-          // Get secondary skills
-          const secondarySkills = candidateJob.job.jobSkills
-            ?.filter((js: any) => js.type === 'SECONDARY')
-            ?.map((js: any) => js.skill.name)
-            ?.join(', ') || '';
-
-          // Get all skills
-          const allSkills = candidateJob.job.jobSkills
-            ?.map((js: any) => js.skill.name)
-            ?.join(', ') || '';
-
-          // Get latest test report
-          const latestTestReport = candidateJob.testReports || null;
-
-          // Get latest test score
-          const latestTestScore = latestTestReport?.score || '';
-
-          // Get latest test passed status
-          const latestTestPassed = latestTestReport?.passed !== null && latestTestReport?.passed !== undefined
-            ? (latestTestReport?.passed ? 'Yes' : 'No') 
-            : '';
-
-          // Get latest test date
-          const latestTestDate = latestTestReport?.createdAt 
-            ? new Date(latestTestReport.createdAt).toLocaleDateString('en-GB') // DD/MM/YYYY format
-            : '';
-
-          // Get resume uploaded date (latest resume)
-          const resumeUploadedAt = candidateJob.resumes && candidateJob.resumes.length > 0
-            ? new Date(candidateJob.resumes[candidateJob.resumes.length - 1]?.uploadedAt).toLocaleDateString('en-GB') // DD/MM/YYYY format
-            : '';
-
-          return {
-            // Required columns for comprehensive Candidate Reports CSV
-            firstName: candidate.firstName || '',
-            lastName: candidate.lastName || '',
-            fullName: `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim() || 'Unknown Candidate',
-            email: candidate.email || '',
-            phone: candidate.phone || '',
-            applicationStatus: candidateJob.currentStatus?.status || 'APPLIED',
-            appliedAt: candidateJob.createdAt ? new Date(candidateJob.createdAt).toLocaleDateString('en-GB') : '', // DD/MM/YYYY format
-            testSentAt: candidateJob.testSentAt ? new Date(candidateJob.testSentAt).toLocaleDateString('en-GB') : '', // DD/MM/YYYY format
-            testCompletedAt: candidateJob.testCompletedAt ? new Date(candidateJob.testCompletedAt).toLocaleDateString('en-GB') : '', // DD/MM/YYYY format
-            jobRole: candidateJob.job.jobRole?.name || '',
-            jobType: candidateJob.job.jobType?.name || '',
-            country: candidateJob.job.country?.name || '',
-            project: projectNames,
-            employmentType: candidateJob.job.employmentType?.name || '',
-            workingCondition: candidateJob.job.workingCondition?.name || '',
-            salaryRange: salaryRange,
-            primarySkills: primarySkills,
-            secondarySkills: secondarySkills,
-            allSkills: allSkills,
-            qualifications: qualifications,
-            resumeUploadedAt: resumeUploadedAt,
-            latestTestScore: latestTestScore,
-            latestTestPassed: latestTestPassed,
-            latestTestDate: latestTestDate,
-            candidateCreatedAt: candidate.createdAt ? new Date(candidate.createdAt).toLocaleDateString('en-GB') : '', // DD/MM/YYYY format
-            candidateUpdatedAt: candidate.updatedAt ? new Date(candidate.updatedAt).toLocaleDateString('en-GB') : '' // DD/MM/YYYY format
-          };
-          } catch (error) {
-            // Return a minimal record to prevent CSV export failure
-            return {
-              firstName: candidate?.firstName || '',
-              lastName: candidate?.lastName || '',
-              fullName: `${candidate?.firstName || ''} ${candidate?.lastName || ''}`.trim() || 'Unknown Candidate',
-              email: candidate?.email || '',
-              phone: candidate?.phone || '',
-              applicationStatus: 'ERROR',
-              appliedAt: '',
-              testSentAt: '',
-              testCompletedAt: '',
-              jobRole: '',
-              jobType: '',
-              country: '',
-              project: '',
-              employmentType: '',
-              workingCondition: '',
-              salaryRange: '',
-              primarySkills: '',
-              secondarySkills: '',
-              allSkills: '',
-              qualifications: '',
-              resumeUploadedAt: '',
-              latestTestScore: '',
-              latestTestPassed: '',
-              latestTestDate: '',
-              candidateCreatedAt: '',
-              candidateUpdatedAt: ''
-            };
+    // Get headers from first row
+    const headers = Object.keys(csvData[0]);
+    
+    // Create CSV content
+    const csvContent = [
+      headers.join(','),
+      ...csvData.map(row => 
+        headers.map(header => {
+          const value = row[header as keyof typeof row];
+          // Escape commas and quotes in CSV
+          if (typeof value === 'string' && (value.includes(',') || value.includes('"') || value.includes('\n'))) {
+            return `"${value.replace(/"/g, '""')}"`;
           }
-        })
-      );
+          return value || '';
+        }).join(',')
+      )
+    ].join('\n');
 
-    // Define CSV fields/columns - Comprehensive Candidate Reports
-    const fields = [
-      { label: 'First Name', value: 'firstName' },
-      { label: 'Last Name', value: 'lastName' },
-      { label: 'Full Name', value: 'fullName' },
-      { label: 'Email', value: 'email' },
-      { label: 'Phone', value: 'phone' },
-      { label: 'Application Status', value: 'applicationStatus' },
-      { label: 'Applied At', value: 'appliedAt' },
-      { label: 'Test Sent At', value: 'testSentAt' },
-      { label: 'Test Completed At', value: 'testCompletedAt' },
-      { label: 'Job Role', value: 'jobRole' },
-      { label: 'Job Type', value: 'jobType' },
-      { label: 'Country', value: 'country' },
-      { label: 'Project', value: 'project' },
-      { label: 'Employment Type', value: 'employmentType' },
-      { label: 'Working Condition', value: 'workingCondition' },
-      { label: 'Salary Range', value: 'salaryRange' },
-      { label: 'Primary Skills', value: 'primarySkills' },
-      { label: 'Secondary Skills', value: 'secondarySkills' },
-      { label: 'All Skills', value: 'allSkills' },
-      { label: 'Qualifications', value: 'qualifications' },
-      { label: 'Resume Uploaded At', value: 'resumeUploadedAt' },
-      { label: 'Latest Test Score', value: 'latestTestScore' },
-      { label: 'Latest Test Passed', value: 'latestTestPassed' },
-      { label: 'Latest Test Date', value: 'latestTestDate' },
-      { label: 'Candidate Created At', value: 'candidateCreatedAt' },
-      { label: 'Candidate Updated At', value: 'candidateUpdatedAt' }
-    ];
-
-    // Generate CSV using json2csv Parser
-    const parser = new Parser({ fields });
-    const csv = parser.parse(csvData);
-
-    // Generate filename with timestamp
-    const timestamp = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
-    const filename = `candidates_export_${timestamp}.csv`;
-
-    // Set response headers
-    res.header('Content-Type', 'text/csv; charset=utf-8');
-    res.header('Content-Disposition', `attachment; filename="${filename}"`);
-
-    // Add BOM for proper Excel encoding
-    res.send('\uFEFF' + csv);
+    return res.status(HTTP_STATUS.OK).send(csvContent);
 
   } catch (error) {
-    errorResponse(res, error, 'CSV export failed');
+    console.error('Error in exportCandidateCsv:', error);
+    return errorResponse(
+      res,
+      {},
+      error,
+      'Failed to export candidate data',
+      HTTP_STATUS.INTERNAL_SERVER_ERROR
+    );
   }
 };
 
