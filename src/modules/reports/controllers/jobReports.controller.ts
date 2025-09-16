@@ -1,61 +1,255 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
 import { successResponse, errorResponse } from '../../../utils/response';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { Parser } from 'json2csv';
-
-const prisma = new PrismaClient();
-
+import { prisma } from '../../../config/db';
 export const getJobReports = async (req: Request, res: Response) => {
   try {
+    // Extract parameters from query string (GET) or body (POST)
+    const params = req.method === 'GET' ? req.query : req.body;  
     const {
+      type,
       search,
+      // Multi-filter parameters (arrays)
+      jobRoleIds = [],
+      customerIds = [],
+      jobTypeIds = [],
+      projectIds = [],
+      statuses = [],
+      countryIds = [],
+      employmentTypeIds = [],
+      workingConditionIds = [],
+      qualificationIds = [],
+      skillIds = [],
+      skillLevelIds = [],
+      // Additional filters
+      minSalary,
+      maxSalary,
+      isTestRequired,
       page = 1,
       limit = 10
-    } = req.query;
+    } = params;
 
     const pageNum = parseInt(page as string) || 1;
     const limitNum = parseInt(limit as string) || 10;
     const offset = (pageNum - 1) * limitNum;
 
-    // Build where clause with search functionality
-    // Search supports: Job Role, Job Type, Customer, Project, Status, Job ID, Job Summary
+    // Build where clause for jobs
     const whereClause: any = {
       isActive: true
     };
 
+    // Enhanced Search with multiple terms
     if (search) {
-      const searchTerm = search as string;
-      const searchConditions = [
-        // Search by Job Role
-        { jobRole: { name: { contains: searchTerm, mode: 'insensitive' } } },
-        // Search by Job Type
-        { jobType: { name: { contains: searchTerm, mode: 'insensitive' } } },
-        // Search by Customer
-        { customer: { name: { contains: searchTerm, mode: 'insensitive' } } },
-        // Search by Project (through customer.projects)
+      const searchTerms = Array.isArray(search) 
+        ? search.filter(term => term && typeof term === 'string' && term.trim().length > 0)
+        : typeof search === 'string' && search.trim() ? [search.trim()] : [];
+
+      if (searchTerms.length > 0) {
+        whereClause.OR = searchTerms.map(searchTerm => ({
+          OR: [
+            { jobId: { contains: searchTerm, mode: 'insensitive' } },
+            { description: { contains: searchTerm, mode: 'insensitive' } },
+            { jobSummary: { contains: searchTerm, mode: 'insensitive' } },
+            { jobRole: { name: { contains: searchTerm, mode: 'insensitive' } } },
+            { jobType: { name: { contains: searchTerm, mode: 'insensitive' } } },
+            { country: { name: { contains: searchTerm, mode: 'insensitive' } } },
+            { customer: { name: { contains: searchTerm, mode: 'insensitive' } } },
+            { employmentType: { name: { contains: searchTerm, mode: 'insensitive' } } },
+            { workingCondition: { name: { contains: searchTerm, mode: 'insensitive' } } },
+            // Search through customer projects
         {
           customer: {
             projects: {
               some: {
-                name: { contains: searchTerm, mode: 'insensitive' }
+                    name: { contains: searchTerm, mode: 'insensitive' }
+                  }
+                }
+              }
+            },
+            // Search through skills
+            {
+              jobSkills: {
+                some: {
+                  isActive: true,
+                  skill: {
+                    name: { contains: searchTerm, mode: 'insensitive' }
+                  }
+                }
+              }
+            },
+            // Search through qualifications
+            {
+              jobDetails: {
+                jobDetailQualifications: {
+                  some: {
+                    isActive: true,
+                    qualification: {
+                      name: { contains: searchTerm, mode: 'insensitive' }
+                    }
               }
             }
           }
-        }];
-
-      // Only add status search if the search term matches a valid enum value
-      const validStatuses = ['DRAFT', 'OPEN', 'CLOSED', 'REOPEN'];
-      if (validStatuses.includes(searchTerm.toUpperCase())) {
-        searchConditions.push({ currentStatus: { status: searchTerm.toUpperCase() as any } } as any);
+        },
+            // Search by status
+            ...(Object.values(['DRAFT', 'OPEN', 'CLOSED', 'REOPEN']).includes(searchTerm.toUpperCase()) ? [{
+              currentStatus: {
+                status: searchTerm.toUpperCase() as 'DRAFT' | 'OPEN' | 'CLOSED' | 'REOPEN'
+              }
+            }] : [])
+          ]
+        }));
       }
-
-      whereClause.OR = searchConditions;
     }
-  
+
+    // 🎯 Multi-select filters with proper array handling
+    const arrayFilters = [
+      { field: 'jobRoleId', values: jobRoleIds },
+      { field: 'customerId', values: customerIds },
+      { field: 'countryId', values: countryIds },
+      { field: 'employmentTypeId', values: employmentTypeIds },
+      { field: 'workingConditionId', values: workingConditionIds }
+    ];
+
+    arrayFilters.forEach(({ field, values }) => {
+      const validValues = Array.isArray(values) ? values.filter(v => v && typeof v === 'string') : [];
+      if (validValues.length > 0) {
+        whereClause[field] = { in: validValues };
+      }
+    });
+
+    // Job Type filter - filter by name instead of ID
+    const validJobTypeNames = Array.isArray(jobTypeIds) 
+      ? jobTypeIds.filter(name => name && typeof name === 'string') 
+      : [];
+    
+    if (validJobTypeNames.length > 0) {
+      whereClause.jobType = {
+        name: { in: validJobTypeNames }
+      };
+    }
+
+    // Status filter (using currentStatus relation)
+    const validStatuses = Array.isArray(statuses) 
+      ? statuses.filter(s => ['DRAFT', 'OPEN', 'CLOSED', 'REOPEN'].includes(s)) 
+      : [];
+    
+    if (validStatuses.length > 0) {
+      whereClause.currentStatus = {
+        status: { in: validStatuses }
+      };
+    }
+
+    // Project filter (through customer.projects)
+    const validProjectIds = Array.isArray(projectIds) 
+      ? projectIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validProjectIds.length > 0) {
+      // If customer filter already exists, combine them with AND
+      if (whereClause.customerId) {
+        whereClause.AND = whereClause.AND || [];
+        whereClause.AND.push({
+          customer: {
+            projects: {
+              some: {
+                id: { in: validProjectIds }
+              }
+            }
+          }
+        });
+      } else {
+        // No existing customer filter, set customer relation directly
+        whereClause.customer = {
+          projects: {
+            some: {
+              id: { in: validProjectIds }
+            }
+          }
+        };
+      }
+    }
+
+    // Skills filter
+    const validSkillIds = Array.isArray(skillIds) 
+      ? skillIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validSkillIds.length > 0) {
+      whereClause.jobSkills = {
+        ...whereClause.jobSkills,
+        some: {
+          isActive: true,
+          skillId: { in: validSkillIds }
+        }
+      };
+    }
+
+    // Skill Level filter
+    const validSkillLevelIds = Array.isArray(skillLevelIds) 
+      ? skillLevelIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validSkillLevelIds.length > 0) {
+      whereClause.jobSkills = {
+        ...whereClause.jobSkills,
+        some: {
+          ...whereClause.jobSkills?.some,
+          isActive: true,
+          skillLevelId: { in: validSkillLevelIds }
+        }
+      };
+    }
+
+    // Qualifications filter
+    const validQualificationIds = Array.isArray(qualificationIds) 
+      ? qualificationIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validQualificationIds.length > 0) {
+      whereClause.jobDetails = {
+        ...whereClause.jobDetails,
+        jobDetailQualifications: {
+          some: {
+            isActive: true,
+            qualificationId: { in: validQualificationIds }
+          }
+        }
+      };
+    }
+
+    // Salary range filter
+    if (minSalary || maxSalary) {
+      whereClause.jobDetails = {
+        ...whereClause.jobDetails,
+        AND: whereClause.jobDetails?.AND || []
+      };
+      
+      if (minSalary) {
+        whereClause.jobDetails.AND.push({
+          minSalary: { gte: parseInt(minSalary as string) }
+        });
+      }
+      
+      if (maxSalary) {
+        whereClause.jobDetails.AND.push({
+          maxSalary: { lte: parseInt(maxSalary as string) }
+        });
+      }
+    }
+
+    // Boolean filters
+    if (typeof isTestRequired === 'boolean') {
+      whereClause.isTestRequired = isTestRequired;
+    } else if (isTestRequired !== undefined) {
+      whereClause.isTestRequired = isTestRequired === 'true';
+    }
+
 
     // Fetch jobs with all related data
-    const [jobs, totalCount] = await Promise.all([
+    let jobs, totalCount;
+    try {
+      [jobs, totalCount] = await Promise.all([
       prisma.job.findMany({
         where: whereClause,
         select: {
@@ -65,10 +259,10 @@ export const getJobReports = async (req: Request, res: Response) => {
           descriptionUrl: true,
           jobSummary: true,
           isTestRequired: true,
-          totalPositions: true,
           isActive: true,
           createdAt: true,
           updatedAt: true,
+          totalPositions: true,
           
           // Related entities
           jobRole: {
@@ -104,6 +298,12 @@ export const getJobReports = async (req: Request, res: Response) => {
             }
           },
           employmentType: {
+            select: {
+              id: true,
+              name: true
+            }
+          },
+          workingCondition: {
             select: {
               id: true,
               name: true
@@ -161,19 +361,6 @@ export const getJobReports = async (req: Request, res: Response) => {
             select: {
               candidateJobs: true
             }
-          },
-          
-          // Count candidates with OFFER_ACCEPTED status
-          candidateJobs: {
-            where: {
-              isActive: true,
-              currentStatus: {
-                status: 'OFFER_ACCEPTED'
-              }
-            },
-            select: {
-              id: true
-            }
           }
         },
         orderBy: [
@@ -185,29 +372,53 @@ export const getJobReports = async (req: Request, res: Response) => {
       }),
       prisma.job.count({ where: whereClause })
     ]);
+    } catch (queryError) {
+      console.error('Database query error:', queryError);
+      return errorResponse(
+        res,
+        {},
+        queryError,
+        'Failed to fetch job data from database',
+        HTTP_STATUS.INTERNAL_SERVER_ERROR
+      );
+    }
+
 
     // Transform the data for better readability
-    const results = jobs.map((job:any) => ({
-      id: job.id,
-      jobId: job.jobId,
-      description: job.description,
-      descriptionUrl: job.descriptionUrl,
-      jobSummary: job.jobSummary,
-      isTestRequired: job.isTestRequired,
-      createdAt: job.createdAt,
-      updatedAt: job.updatedAt,
-      
-      // Job status (Active/Not Active)
-      status: job.isActive ? "Active" : "Not Active",
-      
-      // Basic info
-      jobRole: job.jobRole,
-      country: job.country,
-      jobType: job.jobType,
-      customer: job.customer,
-      totalPositions: job.totalPositions || 0, // Number of total positions for this job
-      employmentType: job.employmentType,
-      currentStatus: job.currentStatus,
+    const results = jobs.map(job => {
+      // Filter projects based on selected projectIds
+      let filteredCustomer = job.customer;
+      if (validProjectIds.length > 0 && job.customer?.projects) {
+        filteredCustomer = {
+          ...job.customer,
+          projects: job.customer.projects.filter((project: any) => 
+            validProjectIds.includes(project.id)
+          )
+        };
+      }
+
+      return {
+        id: job.id,
+        jobId: job.jobId,
+        description: job.description,
+        descriptionUrl: job.descriptionUrl,
+        jobSummary: job.jobSummary,
+        isTestRequired: job.isTestRequired,
+        createdAt: job.createdAt,
+        updatedAt: job.updatedAt,
+        totalPositions: job.totalPositions,
+        
+        // Job status (Active/Not Active)
+        status: job.isActive ? "Active" : "Not Active",
+        
+        // Basic info
+        jobRole: job.jobRole,
+        country: job.country,
+        jobType: job.jobType,
+        customer: filteredCustomer,
+        employmentType: job.employmentType,
+        workingCondition: job.workingCondition,
+        currentStatus: job.currentStatus,
       
       // Details
       salary: job.jobDetails ? {
@@ -215,24 +426,22 @@ export const getJobReports = async (req: Request, res: Response) => {
         maxSalary: job.jobDetails.maxSalary,
       } : null,
       
-      qualifications: job.jobDetails?.jobDetailQualifications.map((q:any) => q.qualification) || [],
+      qualifications: job.jobDetails?.jobDetailQualifications.map(q => q.qualification) || [],
       
       // Skills
-      skills: job.jobSkills.map((js:any) => ({
+      skills: job.jobSkills.map(js => ({
         type: js.type,
         skill: js.skill,
         skillLevel: js.skillLevel
       })),
       
-      // Statistics
-      totalApplied: job._count.candidateJobs,
-      
-      // Open positions calculation: totalPositions - candidates with OFFER_ACCEPTED status
-      offerAcceptedCount: job.candidateJobs.length,
-      openPositions: Math.max(0, (job.totalPositions || 0) - job.candidateJobs.length)
-    }));
+        // Statistics
+        totalApplied: job._count.candidateJobs
+      };
+    });
 
     const totalPages = Math.ceil(totalCount / limitNum);
+    
     
     return successResponse(res, {
       totalRecords: totalCount,
@@ -243,6 +452,7 @@ export const getJobReports = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
+    console.error('Error in getJobReports:', error);
     return errorResponse(
       res,
       {},
@@ -269,7 +479,8 @@ export const exportJobCsv = async (req: Request, res: Response) => {
       maxSalary,
       qualificationIds,
       isTestRequired,
-      isActive = 'true'
+      isActive = 'true',
+      projectIds = []
     } = req.query;
 
     // Build where clause similar to getJobReports for consistency
@@ -320,6 +531,36 @@ export const exportJobCsv = async (req: Request, res: Response) => {
       whereClause.currentStatus = {
         status: status as string
       };
+    }
+
+    // Project filter (through customer.projects)
+    const validProjectIds = Array.isArray(projectIds) 
+      ? projectIds.filter(id => id && typeof id === 'string') 
+      : [];
+    
+    if (validProjectIds.length > 0) {
+      // If customer filter already exists, combine them with AND
+      if (whereClause.customerId) {
+        whereClause.AND = whereClause.AND || [];
+        whereClause.AND.push({
+          customer: {
+            projects: {
+              some: {
+                id: { in: validProjectIds }
+              }
+            }
+          }
+        });
+      } else {
+        // No existing customer filter, set customer relation directly
+        whereClause.customer = {
+          projects: {
+            some: {
+              id: { in: validProjectIds }
+            }
+          }
+        };
+      }
     }
 
     // Skills filter
@@ -452,8 +693,14 @@ export const exportJobCsv = async (req: Request, res: Response) => {
 
     // Transform data for CSV export - Comprehensive Job Reports
     const csvData = jobs.map((job: any) => {
-      // Get project names
-      const projectNames = job.customer?.projects
+      // Get project names - filter based on selected projectIds
+      let projectsToShow = job.customer?.projects || [];
+      if (validProjectIds.length > 0) {
+        projectsToShow = job.customer?.projects?.filter((project: any) => 
+          validProjectIds.includes(project.id)
+        ) || [];
+      }
+      const projectNames = projectsToShow
         ?.map((project: any) => project.name)
         ?.join(', ') || '';
 
@@ -484,9 +731,9 @@ export const exportJobCsv = async (req: Request, res: Response) => {
         projects: projectNames,
         employmentType: job.employmentType?.name || '',
         currentStatus: job.currentStatus?.status || '',
-        openPositions: job.openPositions || 0,
         totalPositions: job.totalPositions || 0,
         totalApplied: job._count.candidateJobs,
+        openPositions: Math.max(0, (job.totalPositions || 0) - job._count.candidateJobs),
         testRequired: job.isTestRequired ? 'Yes' : 'No',
         status: job.isActive ? 'Active' : 'Inactive',
         minSalary: job.jobDetails?.minSalary || '',
@@ -513,7 +760,7 @@ export const exportJobCsv = async (req: Request, res: Response) => {
       { label: 'Employment Type', value: 'employmentType' },
       { label: 'Current Status', value: 'currentStatus' },
       { label: 'Total Positions', value: 'totalPositions' },
-      { label: 'Open Positions', value: 'openPositions' },     
+      { label: 'Open Positions', value: 'openPositions' }, 
       { label: 'Total Applied', value: 'totalApplied' },
       { label: 'Test Required', value: 'testRequired' },
       { label: 'Status', value: 'status' },
