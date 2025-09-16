@@ -57,37 +57,58 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       page = '1',
       limit = '10',
       search = '',
-      jobIds, // Changed from jobId to jobIds
-      customerIds, // Changed from customerId to customerIds
+      jobIds,
+      customerIds,
       jobRoleIds,
       passed,
-      testStatuses, // Changed from testStatus to testStatuses
+      testStatuses,
+      statuses,
       sortBy = 'createdAt',
       order = 'desc',
       from,
       to,
     } = req.body;
+
     const pageNumber = Math.max(1, parseInt(page as string, 10) || 1);
     const pageSize = Math.min(100, Math.max(1, parseInt(limit as string, 10) || 10));
     const skip = (pageNumber - 1) * pageSize;
     const direction = (order as string).toLowerCase() === 'asc' ? 'asc' : 'desc';
+
     const reportWhere: any = {
       isActive: true,
     };
+
+    // Handle date range
     if (from || to) {
       reportWhere.createdAt = {};
       if (from) reportWhere.createdAt.gte = new Date(from as string);
       if (to) reportWhere.createdAt.lte = new Date(to as string);
     }
-    if (passed !== undefined) {
+
+    // Handle passed filter - convert from statuses if available
+    if (statuses && Array.isArray(statuses) && statuses.length > 0) {
+      const validStatuses = statuses.filter(s => ['PASS', 'FAIL', 'UNKNOWN'].includes(s));
+      if (validStatuses.length > 0) {
+        if (validStatuses.includes('PASS') && validStatuses.includes('FAIL')) {
+          // Both PASS and FAIL - no filter needed
+        } else if (validStatuses.includes('PASS')) {
+          reportWhere.passed = true;
+        } else if (validStatuses.includes('FAIL')) {
+          reportWhere.passed = false;
+        }
+        // If only UNKNOWN is selected, we don't filter by passed
+      }
+    } else if (passed !== undefined) {
       if (passed === 'true' || passed === 'false' || passed === true || passed === false) {
         reportWhere.passed = passed === 'true' || passed === true;
       } else {
         return errorResponse(res, null, {}, 'Invalid passed value, must be true or false', HTTP_STATUS.BAD_REQUEST);
       }
     }
+
     const searchTerm = (search as string)?.trim();
     const searchFilters: any[] = [];
+
     if (searchTerm) {
       const s = searchTerm;
       searchFilters.push(
@@ -105,14 +126,12 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
     // Handle multiple filter parameters
     if (jobIds || customerIds || jobRoleIds) {
       reportWhere.candidateJob = { isActive: true };
-
       if (jobIds) {
         const ids = Array.isArray(jobIds) ? jobIds.filter(Boolean) : [jobIds].filter(Boolean);
         if (ids.length > 0) {
           reportWhere.candidateJob.jobId = { in: ids };
         }
       }
-
       if (customerIds) {
         const ids = Array.isArray(customerIds) ? customerIds.filter(Boolean) : [customerIds].filter(Boolean);
         if (ids.length > 0) {
@@ -120,7 +139,6 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
           reportWhere.candidateJob.job.customerId = { in: ids };
         }
       }
-
       if (jobRoleIds) {
         const ids = Array.isArray(jobRoleIds) ? jobRoleIds.filter(Boolean) : [jobRoleIds].filter(Boolean);
         if (ids.length > 0) {
@@ -157,6 +175,7 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       default:
         orderBy = { createdAt: 'desc' };
     }
+
     const [reports, total] = await Promise.all([
       prisma.candidateTestReport.findMany({
         where: reportWhere,
@@ -184,6 +203,7 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       }),
       prisma.candidateTestReport.count({ where: reportWhere }),
     ]);
+
     const mapped = (reports as any[]).map(r => {
       const cj = r.candidateJob || {};
       const candidate = cj.candidate || {};
@@ -217,21 +237,28 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
         updatedAt: r.updatedAt,
       };
     });
+
     let finalData = mapped;
 
     // Handle multiple testStatuses
-    if (testStatuses) {
-      const statuses = Array.isArray(testStatuses)
-        ? testStatuses.map(s => s.toString().toLowerCase())
-        : [testStatuses.toString().toLowerCase()];
-
+    if (testStatuses && Array.isArray(testStatuses) && testStatuses.length > 0) {
+      const statuses = testStatuses.map(s => s.toString().toUpperCase());
       // Filter out empty statuses
       const validStatuses = statuses.filter(s => s.trim() !== '');
-
       if (validStatuses.length > 0) {
         finalData = mapped.filter(item => {
-          const ts = (item.testStatus || '').toString().toLowerCase();
+          const ts = (item.testStatus || '').toString().toUpperCase();
           return validStatuses.includes(ts);
+        });
+      }
+    }
+
+    // Handle statuses filter (for status field)
+    if (statuses && Array.isArray(statuses) && statuses.length > 0) {
+      const validStatuses = statuses.filter(s => ['PASS', 'FAIL', 'UNKNOWN'].includes(s));
+      if (validStatuses.length > 0) {
+        finalData = finalData.filter(item => {
+          return validStatuses.includes(item.status);
         });
       }
     }
