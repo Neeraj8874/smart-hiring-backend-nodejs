@@ -169,4 +169,41 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
       inlineStyles: `<style>${styleContent}</style>`,
     };
   };
+
+  export const formatAiJobDataForPdf = async (jobId: string, aiJobDescription: any, logoData: string, styleContent: string) => {
+    const baseJobData = await getJobDescriptionJsonData(jobId);
+
+    return {
+      logo: logoData,
+      jobRole: baseJobData.jobRole,
+      currencySymbol: baseJobData.currencySymbol,
+      customer: baseJobData.customer,
+      country: baseJobData.country,
+      jobType: baseJobData.jobType,
+      employmentType: baseJobData.employmentType ?? '',
+      jobSummary: aiJobDescription.jobSummary ?? baseJobData.staticDetails.jobSummary,
+      whyJoinUs,
+      qualifications: aiJobDescription.educationalRequirements?.join(', ') ?? baseJobData.additionalRequirements.qualifications.join(', '),
+      minSalary: baseJobData.additionalRequirements.minSalary ?? '',
+      maxSalary: baseJobData.additionalRequirements.maxSalary ?? '',
+      primarySkills: baseJobData.skills.primary.map((s) => ({
+        name: s.name,
+        minExp: s.minExp,
+        maxExp: s.maxExp,
+        level: s.level,
+        isExpert: s.isExpert,
+      })),
+      secondarySkills: baseJobData.skills.secondary.map((s) => ({
+        name: s.name,
+        minExp: s.minExp,
+        maxExp: s.maxExp,
+        level: s.level,
+        isExpert: s.isExpert,
+      })),
+      keyResponsibilities: aiJobDescription.keyResponsibilities ?? [],
+      primaryRequirements: aiJobDescription.primaryRequirements ?? [],
+      secondaryRequirements: aiJobDescription.secondaryRequirements ?? [],
+      inlineStyles: `<style>${styleContent}</style>`,
+    };
+  };
   

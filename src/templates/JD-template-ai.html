@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+  {{{inlineStyles}}}
+</head>
+<body>
+
+  <img src="data:image/png;base64,{{logo}}" class="logo-top" />
+
+  <div class="meta-block">
+    <div><strong>Job Role:</strong> {{jobRole}}</div>
+
+    <div><strong>Location:</strong> {{country}} ({{jobType}})</div>
+
+    {{#if employmentType}}
+      <div><strong>Employment Type:</strong> {{employmentType}}</div>
+    {{/if}}
+
+    {{#if qualifications}}
+      <div><strong>Education:</strong> {{qualifications}}</div>
+    {{/if}}
+
+    {{#if minSalary}}
+      {{#if maxSalary}}
+        <div><strong>Salary:</strong> {{currencySymbol}}{{minSalary}} to {{currencySymbol}}{{maxSalary}}</div>
+      {{else}}
+        <div><strong>Salary:</strong> From {{currencySymbol}}{{minSalary}}</div>
+      {{/if}}
+    {{else if maxSalary}}
+      <div><strong>Salary:</strong> Up to {{currencySymbol}}{{maxSalary}}</div>
+    {{/if}}
+  </div>
+
+  {{#if jobSummary}}
+    <div class="section-title">Job Summary :</div>
+    <p>{{{jobSummary}}}</p>
+  {{/if}}
+
+  {{#if keyResponsibilities.length}}
+    <div class="section-title">Key Responsibilities :</div>
+    <ul class="list">
+      {{#each keyResponsibilities}}
+        <li>{{this}}</li>
+      {{/each}}
+    </ul>
+  {{/if}}
+
+  {{#if primaryRequirements.length}}
+    <div class="section-title">Primary Requirements :</div>
+    <ul class="list">
+      {{#each primaryRequirements}}
+        <li>{{this}}</li>
+      {{/each}}
+    </ul>
+  {{/if}}
+
+  {{#if secondaryRequirements.length}}
+    <div class="section-title">Secondary Requirements :</div>
+    <ul class="list">
+      {{#each secondaryRequirements}}
+        <li>{{this}}</li>
+      {{/each}}
+    </ul>
+  {{/if}}
+
+  {{#if primarySkills.length}}
+    <div class="section-title">Primary Skills :</div>
+    <ul class="list">
+      {{#each primarySkills}}
+        {{#if isExpert}}
+          <li>{{minExp}} or above years experience in {{name}}</li>
+        {{else}}
+          <li>{{minExp}} to {{#if maxExp}}{{maxExp}}{{else}}+{{/if}} years experience in {{name}}</li>
+        {{/if}}
+      {{/each}}
+    </ul>
+  {{/if}}
+
+  {{#if secondarySkills.length}}
+    <div class="section-title">Secondary Skills :</div>
+    <ul class="list">
+      {{#each secondarySkills}}
+        <li>{{minExp}} to {{#if maxExp}}{{maxExp}}{{else}}+{{/if}} years experience in {{name}}</li>
+      {{/each}}
+    </ul>
+  {{/if}}
+
+  {{#if whyJoinUs}}
+    <div class="section-title">About VRIZE :</div>
+    <p>{{whyJoinUs}}</p>
+  {{/if}}
+
+</body>
+</html>
