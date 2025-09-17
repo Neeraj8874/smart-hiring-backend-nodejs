@@ -6,7 +6,7 @@ const router = Router();
 
 
 router.post('/',verifyToken, getCandidateTestReports);
-router.post('/started',verifyToken, candidateTestStartedHandler);
+router.post('/started', candidateTestStartedHandler);
 router.get('/export-csv',verifyToken, candidateTestReportExportCsv);
 
 export default router;
