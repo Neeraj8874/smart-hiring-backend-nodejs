@@ -3092,3 +3092,116 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
 //     errorResponse(res, error, 'Failed to delete JD file');
 //   }
 // };
+
+// Generate AI Job Description
+export const generateAiJobDescription = async (req: Request, res: Response) => {
+  try {
+    const jobId = req.params.id;
+
+    if (!jobId || typeof jobId !== 'string') {
+      errorResponse(res, {}, {}, 'Invalid Job ID provided', HTTP_STATUS.BAD_REQUEST);
+      return;
+    }
+
+    if (!req.user?.id) {
+      errorResponse(res, {}, {}, AUTH_MESSAGES.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
+      return;
+    }
+
+    // Fetch job with all necessary relations
+    const job = await prisma.job.findUnique({
+      where: { id: jobId },
+      include: {
+        jobRole: {
+          include: {
+            assessmentMapping: true
+          }
+        },
+        country: true,
+        jobType: true,
+        customer: true,
+        employmentType: true,
+        jobSkills: {
+          where: { isActive: true },
+          include: {
+            skill: true,
+            skillLevel: true
+          }
+        },
+        jobDetails: {
+          include: {
+            jobDetailQualifications: {
+              where: { isActive: true },
+              include: {
+                qualification: true
+              }
+            }
+          }
+        }
+      },
+    });
+
+    if (!job) {
+      errorResponse(res, {}, {}, 'Job not found', HTTP_STATUS.NOT_FOUND);
+      return;
+    }
+
+    // Import AI service
+    const aiService = await import('../../../services/aiService');
+
+    // Generate AI job description
+    const aiJobDescription = await aiService.default.generateJobDescription(job);
+
+    let jdUrl: string | null = null;
+
+    try {
+      // Import required services dynamically to avoid circular dependencies
+      const { generateAiPdfFromTemplate } = await import('../../../services/pdfGeneratorService');
+      const { uploadToS3 } = await import('../../../services/S3UploadService');
+      const path = await import('path');
+
+      // Generate the PDF from AI template
+      const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-ai.html');
+      const pdfBuffer = await generateAiPdfFromTemplate(htmlTemplatePath, jobId, aiJobDescription);
+
+      // Upload the PDF to S3
+      const year = new Date().getFullYear();
+      const fileName = `Vrize-AI-JD-${job.jobRole.name.replace(/\s+/g, '-')}-${job.jobId}.pdf`;
+      const { url } = await uploadToS3({
+        buffer: pdfBuffer,
+        keyPrefix: `job-descriptions/${year}/${jobId}/ai-generated/`,
+        fileName,
+      });
+
+      jdUrl = url;
+
+      // Update job with new AI-generated JD URL
+      await prisma.job.update({
+        where: { id: jobId },
+        data: {
+          descriptionUrl: url,
+        },
+      });
+
+    } catch (pdfError) {
+      console.error('AI JD PDF generation error:', pdfError);
+      // Continue with response even if PDF generation fails
+    }
+
+    successResponse(res, {
+      jobId: job.id,
+      aiJobDescription,
+      jdUrl: jdUrl,
+      originalData: {
+        jobSummary: job.jobSummary,
+        keyResponsibilities: job.keyResp,
+        description: job.description
+      },
+      message: jdUrl ? 'AI job description generated and PDF saved successfully' : 'AI job description generated successfully (PDF generation skipped)'
+    }, {}, 'AI job description generated successfully', HTTP_STATUS.OK);
+
+  } catch (error) {
+    console.error('Error in generateAiJobDescription:', error);
+    errorResponse(res, {}, error, 'Failed to generate AI job description', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+  }
+};

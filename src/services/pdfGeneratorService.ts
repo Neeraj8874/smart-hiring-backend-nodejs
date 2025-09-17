@@ -49,3 +49,37 @@ export const generatePdfFromTemplate = async (
 
   return Buffer.from(pdfUint8);
 };
+
+export const generateAiPdfFromTemplate = async (
+  templatePath: string,
+  jobId: string,
+  aiJobDescription: any
+): Promise<Buffer> => {
+  const cssPath = path.resolve(__dirname, '../templates/styles.css');
+  const logoPath = path.join(__dirname, '../templates/logo.png');
+  const footerPath = path.join(__dirname, '../templates/footer.html');
+  const footerTemplate = fs.readFileSync(footerPath, 'utf-8')
+
+  // Load logo as base64
+  const logoData = fs.readFileSync(logoPath).toString('base64');
+  const styleContent = fs.readFileSync(cssPath, 'utf-8');
+
+  const templateContent = fs.readFileSync(templatePath, 'utf-8');
+
+  const { formatAiJobDataForPdf } = await import('../utils/pdfData');
+  const finalData = await formatAiJobDataForPdf(jobId, aiJobDescription, logoData, styleContent);
+
+  const compiledHtml = handlebars.compile(templateContent)(finalData);
+
+  const browser = await puppeteer.launch({
+    headless: true, executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
+    args: ['--no-sandbox', '--disable-setuid-sandbox']
+  });
+  const page = await browser.newPage();
+  await page.setContent(compiledHtml, { waitUntil: 'domcontentloaded' });
+
+  const pdfUint8 = await page.pdf({ format: 'A4', printBackground: true, displayHeaderFooter: true, footerTemplate });
+  await browser.close();
+
+  return Buffer.from(pdfUint8);
+};
