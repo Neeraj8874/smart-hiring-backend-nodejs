@@ -113,7 +113,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
             (sum, j) => sum + j.candidateJobs.length,
             0
           ),
-        }))
+        })).filter((role) => role.candidateCount > 0)
         .sort((a, b) => b.candidateCount - a.candidateCount),
     };
 
