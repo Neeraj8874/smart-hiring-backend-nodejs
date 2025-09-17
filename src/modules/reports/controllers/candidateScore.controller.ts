@@ -87,7 +87,7 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       if (passed === 'true' || passed === 'false') {
         reportWhere.passed = passed === 'true';
       } else {
-        return errorResponse(res, null, {},'Invalid passed value, must be true or false', HTTP_STATUS.BAD_REQUEST);
+        return errorResponse(res, null, {}, 'Invalid passed value, must be true or false', HTTP_STATUS.BAD_REQUEST);
       }
     }
 
@@ -185,15 +185,17 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
 
       const testTaken: boolean = !!cj.testSentAt;
 
-      let resolvedTestStatus: string | null = null;
-      try {
-        const rd = (typeof r.reportData === 'string') ? JSON.parse(r.reportData) : r.reportData;
-        resolvedTestStatus = rd?.status || rd?.testStatus || rd?.result?.status || null;
-      } catch (e) {
-        resolvedTestStatus = null;
-      }
-      if (!resolvedTestStatus) {
-        resolvedTestStatus = (r.passed === true) ? 'PASS' : (r.passed === false ? 'FAIL' : null);
+      let resolvedTestStatus: string | null = null
+      const cjCurrentStatus = cj.currentStatus?.status;
+      if (cjCurrentStatus) {
+        resolvedTestStatus = String(cjCurrentStatus);
+      } else {
+        try {
+          const rd = (typeof r.reportData === 'string') ? JSON.parse(r.reportData) : r.reportData;
+          resolvedTestStatus = rd?.status || rd?.testStatus || rd?.result?.status || null;
+        } catch (e) {
+          resolvedTestStatus = null
+        }
       }
 
       return {
@@ -269,7 +271,7 @@ export async function candidateTestStartedHandler(req: Request, res: Response) {
         where: { reportData: { path: ["candidate_instance_id"], equals: candidateInstanceId } }
       });
       if (report) {
-        candidateJob = await prisma.candidateJob.findUnique({ where: { id: report.candidateJobId }, include: { candidate: true }});
+        candidateJob = await prisma.candidateJob.findUnique({ where: { id: report.candidateJobId }, include: { candidate: true } });
       }
     }
 
