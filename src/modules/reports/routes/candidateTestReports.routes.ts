@@ -1,15 +1,13 @@
 import { Router } from 'express';
-import { candidateTestStartedHandler, getCandidateTestReports } from '../controllers/candidateScore.controller';
+import { candidateTestStartedHandler, getCandidateTestReports, candidateTestReportExportCsv } from '../controllers/candidateScore.controller';
 import { verifyToken, isSuperAdmin } from '../../../middleware/authMiddleware';
 
 const router = Router();
 
 
-router.post('/', getCandidateTestReports);
+router.post('/',verifyToken, getCandidateTestReports);
 router.post('/started', candidateTestStartedHandler);
-
-// GET /api/reports/candidates/export - for CSV export
-// router.get('/export',verifyToken, exportCandidateTestReportCsv);
+router.get('/export-csv',verifyToken, candidateTestReportExportCsv);
 
 export default router;
 

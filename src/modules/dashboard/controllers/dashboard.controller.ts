@@ -201,7 +201,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
             : "Unknown Candidate",
         email: candidateJob.candidate.email || "No email",
         phone: candidateJob.candidate.phone || "No phone",
-        status: candidateJob.currentStatus?.status || "no status",
+        status: (candidateJob.currentStatus?.status || "no status").replace(/_/g, ' '),
         appliedJobId: candidateJob.job.id,
         appliedJobRole: candidateJob.job.jobRole?.name || "Unknown Role",
         appliedAt:
@@ -296,69 +296,64 @@ export const getAnalytics = async (req: Request, res: Response) => {
       });
 
     // ---------------- AVG TIME TO HIRE ---------------- //
-    // Fetch all jobs with their hired candidates
-    const allJobs = await prisma.job.findMany({
-      where: { isActive: true },
+    // Fetch all jobs with CLOSED status from job status table
+    const closedJobsWithDetails = await prisma.job.findMany({
+      where: { 
+        isActive: true,
+        currentStatus: { status: "CLOSED" }
+      },
       select: {
         id: true,
         createdAt: true,
-        totalPositions: true,
-        candidateJobs: {
-          where: {
-            isActive: true,
-            currentStatus: { status: "OFFER_ACCEPTED" },
-          },
+        currentStatus: {
           select: {
-            currentStatus: { select: { createdAt: true } },
-          },
-          orderBy: { currentStatus: { createdAt: "desc" } }, // Order by hire date descending
-        },
+            status: true,
+            updatedAt: true, // This is the date when job became CLOSED
+          }
+        }
       },
     });
 
     let totalDays = 0;
-    let jobsWithHires = 0;
-
-    // Iterate through each job
-    for (const job of allJobs) {
-      const hiredCandidates = job.candidateJobs;
-
-      if (hiredCandidates.length > 0) {
-        let timeToHire = 0;
-
-        if (job.totalPositions === 1) {
-          // Case 1: Single position job
-          // Use the hired candidate's hire date
-          const hiredAt = hiredCandidates[0].currentStatus?.createdAt;
-          if (hiredAt) {
-            timeToHire =
-              (hiredAt.getTime() - job.createdAt.getTime()) /
-              (1000 * 60 * 60 * 24);
-          }
-        } else {
-          // Case 2: Multi-position job
-          // Find the last hired candidate's hire date
-          const lastHiredCandidate = hiredCandidates[0]; // Already ordered by hire date desc
-          const hiredAt = lastHiredCandidate.currentStatus?.createdAt;
-          if (hiredAt) {
-            timeToHire =
-              (hiredAt.getTime() - job.createdAt.getTime()) /
-              (1000 * 60 * 60 * 24);
-          }
-        }
-
+    let closedJobsCount = 0;
+    
+    // Iterate through each closed job
+    for (const job of closedJobsWithDetails) {
+      
+      // Extract only the date part (ignore time)
+      const jobCreatedDate = new Date(job.createdAt);
+      const jobClosedDate = job.currentStatus?.updatedAt ? new Date(job.currentStatus.updatedAt) : null;
+      
+      if (jobClosedDate) {
+        // Set time to start of day (00:00:00) for both dates
+        const createdDateOnly = new Date(jobCreatedDate.getFullYear(), jobCreatedDate.getMonth(), jobCreatedDate.getDate());
+        const closedDateOnly = new Date(jobClosedDate.getFullYear(), jobClosedDate.getMonth(), jobClosedDate.getDate());
+        
+        // Calculate days between dates (date only, no time)
+     const timeToClose = (closedDateOnly.getTime() - createdDateOnly.getTime()) / (1000 * 60 * 60 * 24);        
         // Only include positive time values
-        if (timeToHire >= 0) {
-          totalDays += timeToHire;
-          jobsWithHires += 1;
+        if (timeToClose >= 0) {
+          totalDays += timeToClose;
+          closedJobsCount += 1;
+        } else {
+          console.log(` Negative time to close (${timeToClose}), skipping`);
         }
+      } else {
+        console.log("No closed date found for this job");
       }
     }
+    
+    console.log("\n=== FINAL CALCULATION ===");
+    console.log(`Total days: ${totalDays}`);
+    console.log(`Closed jobs count: ${closedJobsCount}`);
+    console.log(`Active jobs: ${activeJobs}`);
+    console.log(`Average calculation (using closedJobsCount): ${closedJobsCount > 0 ? totalDays / closedJobsCount : 0}`);
+    console.log("================================\n");
 
-    // Calculate final average
+    // Calculate final average based on closed jobs
     responseData.avgTimeToHire =
-      jobsWithHires > 0
-        ? Math.round(totalDays / activeJobs).toString() + " Days"
+      closedJobsCount > 0
+        ? Math.round(totalDays / closedJobsCount).toString() + " Days"
         : "0 Day";
 
     // ---------------- SUCCESS RATE ---------------- //
@@ -390,3 +385,4 @@ export const getAnalytics = async (req: Request, res: Response) => {
     return;
   }
 };
+
