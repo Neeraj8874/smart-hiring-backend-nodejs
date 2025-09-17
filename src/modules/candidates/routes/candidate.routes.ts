@@ -9,6 +9,7 @@ import { uploadResumes } from '../controllers/candidateResume.controller';
 import { getCandidateMettlResultForJob, getTestStatus, sendTestLinksToMultipleCandidates, sendTestToSelectedCandidates } from '../controllers/candidateTest.controller';
 import { uploadSignedOfferLetters, uploadSignedOfferLettersByCandidateJobId } from '../controllers/candidateOfferLetter.controller';
 import { uploadSignedOfferLetter } from '../../../middleware/multerMiddleware/multerSignedOfferLetter';
+import { getCandidateJobsByCandidateId } from '../controllers/candidateHisory.controller';
 
 const router = Router();
 
@@ -54,5 +55,6 @@ router.post('/upload/offerLetter/candidateJob/:candidateJobId',
 
 // Update CandidateJob status
 router.put('/:candidateJobId/status', verifyToken, updateCandidateStatus);
+router.post('/candidate-job-history', getCandidateJobsByCandidateId);
 
 export default router;
