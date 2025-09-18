@@ -3,6 +3,32 @@ import { successResponse, errorResponse } from '../../../utils/response';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { Parser } from 'json2csv';
 import { prisma } from '../../../config/db';
+
+// Helper function to format dates consistently as DD/MM/YYYY
+const formatDateConsistent = (date: Date | string): string => {
+  const d = new Date(date);
+  const day = d.getDate().toString().padStart(2, '0');
+  const month = (d.getMonth() + 1).toString().padStart(2, '0');
+  const year = d.getFullYear();
+  return `${day}/${month}/${year}`;
+};
+
+// Helper function to return empty string for missing values (for string fields - left aligned)
+const getValueOrEmpty = (value: any): string => {
+  if (value === null || value === undefined || value === '' || (typeof value === 'string' && value.trim() === '')) {
+    return '';
+  }
+  return value.toString();
+};
+
+// Helper function to return empty string for missing numeric values (right aligned)
+const getNumericValueOrEmpty = (value: any): string => {
+  if (value === null || value === undefined || value === '' || (typeof value === 'string' && value.trim() === '')) {
+    return ''; // Empty cell for missing numeric data
+  }
+  return `="${value.toString()}"`; // Right-aligned numeric values
+};
+
 export const getJobReports = async (req: Request, res: Response) => {
   try {
     // Extract parameters from query string (GET) or body (POST)
@@ -723,29 +749,29 @@ export const exportJobCsv = async (req: Request, res: Response) => {
 
       return {
         // Comprehensive columns for Job Reports CSV
-        jobId: job.jobId || '',
-        jobRole: job.jobRole?.name || '',
-        jobType: job.jobType?.name || '',
-        country: job.country?.name || '',
-        customer: job.customer?.name || '',
-        projects: projectNames,
-        employmentType: job.employmentType?.name || '',
-        currentStatus: job.currentStatus?.status || '',
-        totalPositions: job.totalPositions || 0,
-        totalApplied: job._count.candidateJobs,
-        openPositions: Math.max(0, (job.totalPositions || 0) - job._count.candidateJobs),
-        testRequired: job.isTestRequired ? 'Yes' : 'No',
-        status: job.isActive ? 'Active' : 'Inactive',
-        minSalary: job.jobDetails?.minSalary || '',
-        maxSalary: job.jobDetails?.maxSalary || '',
-        currency: job.country?.currency || '',
-        currencySymbol: job.country?.currencySymbol || '',
-        jobSummary: job.jobSummary || '',
-        qualifications: qualificationNames,
-        primarySkills: primarySkills,
-        secondarySkills: secondarySkills,
-        createdDate: job.createdAt ? new Date(job.createdAt).toLocaleDateString('en-GB') : '', // DD/MM/YYYY format
-        updatedDate: job.updatedAt ? new Date(job.updatedAt).toLocaleDateString('en-GB') : '' // DD/MM/YYYY format
+        jobId: getValueOrEmpty(job.jobId), // String - left aligned
+        jobRole: getValueOrEmpty(job.jobRole?.name), // String - left aligned
+        jobType: getValueOrEmpty(job.jobType?.name), // String - left aligned
+        country: getValueOrEmpty(job.country?.name), // String - left aligned
+        customer: getValueOrEmpty(job.customer?.name), // String - left aligned
+        projects: projectNames, // String - left aligned
+        employmentType: getValueOrEmpty(job.employmentType?.name), // String - left aligned
+        currentStatus: getValueOrEmpty(job.currentStatus?.status), // String - left aligned
+        totalPositions: job.totalPositions ? `="${job.totalPositions}"` : '', // Numeric - right aligned
+        totalApplied: job._count.candidateJobs ? `="${job._count.candidateJobs}"` : '', // Numeric - right aligned
+        openPositions: `="${Math.max(0, (job.totalPositions || 0) - job._count.candidateJobs)}"`, // Numeric - right aligned
+        testRequired: job.isTestRequired ? 'Yes' : 'No', // String - left aligned
+        status: job.isActive ? 'Active' : 'Inactive', // String - left aligned
+        minSalary: getNumericValueOrEmpty(job.jobDetails?.minSalary), // Numeric - right aligned
+        maxSalary: getNumericValueOrEmpty(job.jobDetails?.maxSalary), // Numeric - right aligned
+        currency: getValueOrEmpty(job.country?.currency), // String - left aligned
+        currencySymbol: getValueOrEmpty(job.country?.currencySymbol), // String - left aligned
+        jobSummary: getValueOrEmpty(job.jobSummary), // String - left aligned
+        qualifications: qualificationNames, // String - left aligned
+        primarySkills: primarySkills, // String - left aligned
+        secondarySkills: secondarySkills, // String - left aligned
+        createdDate: job.createdAt ? `="${formatDateConsistent(job.createdAt)}"` : '', // Date as text - right aligned
+        updatedDate: job.updatedAt ? `="${formatDateConsistent(job.updatedAt)}"` : '' // Date as text - right aligned
       };
     });
 
