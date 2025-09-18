@@ -71,7 +71,7 @@ export const getCandidateJobsByCandidateId = async (req: Request, res: Response)
     const results = candidateJobs.map((cj) => {
       const rawStatus = cj.currentStatus?.status ?? null;
       const currentStatusValue = rawStatus ? rawStatus.replace(/_/g, ' ') : null;
-      const stage = getStageFromStatus(currentStatusValue);
+      const stage = getStageFromStatus(rawStatus);
       return {
         candidateJobId: cj.id,
         jobDbId: cj.job?.id ?? null,
