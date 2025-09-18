@@ -4,6 +4,15 @@ import { successResponse, errorResponse } from '../../../utils/response';
 import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { Parser } from 'json2csv';
 
+// Helper function to format dates consistently as DD/MM/YYYY
+const formatDateConsistent = (date: Date | string): string => {
+  const d = new Date(date);
+  const day = d.getDate().toString().padStart(2, '0');
+  const month = (d.getMonth() + 1).toString().padStart(2, '0');
+  const year = d.getFullYear();
+  return `${day}/${month}/${year}`;
+};
+
 // valid candidate job statuses (keep same as your jobController)
 const VALID_STATUSES = [
   'APPLIED', 'TEST_SENT', 'TEST_COMPLETED', 'TEST_PASSED', 'TEST_FAILED',
@@ -122,6 +131,33 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       );
       if (isValidStatus(s)) {
         searchFilters.push({ candidateJob: { currentStatus: { status: { equals: s.toUpperCase() as any } } } });
+      }
+      // Full name search - split search term into words and match firstName + lastName
+      const words = (searchTerm as string).trim().split(/\s+/).filter((word: string) => word.length > 0);
+      if (words.length >= 2) {
+        // For multi-word searches, try different combinations
+        for (let i = 0; i < words.length; i++) {
+          for (let j = i + 1; j < words.length; j++) {
+            const firstName = words[i];
+            const lastName = words[j];
+            
+            // Match firstName in firstName field AND lastName in lastName field
+            searchFilters.push({
+              AND: [
+                { candidateJob: { candidate: { firstName: { contains: firstName, mode: 'insensitive' } } } },
+                { candidateJob: { candidate: { lastName: { contains: lastName, mode: 'insensitive' } } } }
+              ]
+            });
+            
+            // Also try reverse order (lastName in firstName field AND firstName in lastName field)
+            searchFilters.push({
+              AND: [
+                { candidateJob: { candidate: { firstName: { contains: lastName, mode: 'insensitive' } } } },
+                { candidateJob: { candidate: { lastName: { contains: firstName, mode: 'insensitive' } } } }
+              ]
+            });
+           }
+        }
       }
     }
 
@@ -546,16 +582,16 @@ export const candidateTestReportExportCsv = async (req: Request, res: Response) 
         candidateTestReportId: r.id,
         candidateJobId: r.candidateJobId,
         fullName: `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim(),
-        email: candidate.email || null,
-        jobRole: job.jobRole ? job.jobRole.name : null,
-        customer: job.customer ? job.customer.name : null,
+        email: candidate.email || '',
+        jobRole: job.jobRole ? job.jobRole.name : '',
+        customer: job.customer ? job.customer.name : '',
         testTaken: testTaken ? 'Yes' : 'No',
-        status: (r.passed === true) ? 'PASS' : (r.passed === false ? 'FAIL' : 'UNKNOWN'),
+        status: (r.passed === true) ? 'PASS' : (r.passed === false ? 'FAIL' : ''),
         testStatus: resolvedTestStatus || '',
         score: r.score ?? '',
         pdfReportUrl: pdfUrl || '',
-        createdAt: r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-GB') : '',
-        updatedAt: r.updatedAt ? new Date(r.updatedAt).toLocaleDateString('en-GB') : '',
+        createdAt: r.createdAt ? `="${formatDateConsistent(r.createdAt)}"` : '',
+        updatedAt: r.updatedAt ? `="${formatDateConsistent(r.updatedAt)}"` : '',
       };
     });
 
@@ -584,26 +620,22 @@ export const candidateTestReportExportCsv = async (req: Request, res: Response) 
       }
     }
 
-    // Define CSV fields/columns
-    const fields = [
-      { label: 'Test Report ID', value: 'candidateTestReportId' },
-      { label: 'Candidate Job ID', value: 'candidateJobId' },
-      { label: 'Full Name', value: 'fullName' },
-      { label: 'Email', value: 'email' },
-      { label: 'Job Role', value: 'jobRole' },
-      { label: 'Customer', value: 'customer' },
-      { label: 'Test Taken', value: 'testTaken' },
-      { label: 'Test Result', value: 'status' },
-      { label: 'Test Status', value: 'testStatus' },
-      { label: 'Score', value: 'score' },
-      { label: 'PDF Report URL', value: 'pdfReportUrl' },
-      { label: 'Created Date', value: 'createdAt' },
-      { label: 'Updated Date', value: 'updatedAt' },
-    ];
-
-    // Generate CSV using json2csv Parser
-    const parser = new Parser({ fields });
-    const csv = parser.parse(finalData);
+    // Transform data for CSV with hyperlink support
+    const csvData = finalData.map(item => ({
+      'Test Report ID': item.candidateTestReportId || '',
+      'Candidate Job ID': item.candidateJobId || '',
+      'Full Name': item.fullName || '',
+      'Email': item.email || '',
+      'Job Role': item.jobRole || '',
+      'Customer': item.customer || '',
+      'Test Taken': item.testTaken || '',
+      'Test Result': item.status || '',
+      'Test Status': item.testStatus || '',
+      'Score': item.score || '',
+      'PDF Report URL': item.pdfReportUrl || '',
+      'Created Date': item.createdAt || '',
+      'Updated Date': item.updatedAt || '',
+    }));
 
     // Generate filename with timestamp
     const timestamp = new Date().toISOString().split('T')[0];
@@ -613,8 +645,42 @@ export const candidateTestReportExportCsv = async (req: Request, res: Response) 
     res.header('Content-Type', 'text/csv; charset=utf-8');
     res.header('Content-Disposition', `attachment; filename="${filename}"`);
 
+    if (csvData.length === 0) {
+      return res.send('\uFEFF' + 'No data found');
+    }
+
+    // Get headers from first row
+    const headers = Object.keys(csvData[0]);
+    
+    // Create CSV content with hyperlink support
+    const csvContent = [
+      headers.join(','),
+      ...csvData.map(row => 
+        headers.map(header => {
+          const value = row[header as keyof typeof row];
+          
+          // Handle date fields with special formatting (prevent Excel auto-formatting)
+          if ((header === 'Created Date' || header === 'Updated Date') && typeof value === 'string' && value.startsWith('=')) {
+            return value; // Don't wrap date formulas that are already formatted for Excel
+          }
+          
+          // Handle PDF Report URLs - display as plain URL for Excel auto-detection
+          if (header === 'PDF Report URL' && value && typeof value === 'string' && value.startsWith('http')) {
+            return value; // Plain URL - Excel will auto-convert to clickable link
+          }
+          
+          // Escape commas and quotes in CSV
+          if (typeof value === 'string' && (value.includes(',') || value.includes('"') || value.includes('\n'))) {
+            return `"${value.replace(/"/g, '""')}"`;
+          }
+          
+          return value || '';
+        }).join(',')
+      )
+    ].join('\n');
+
     // Add BOM for proper Excel encoding
-    res.send('\uFEFF' + csv);
+    res.send('\uFEFF' + csvContent);
 
   } catch (error) {
     console.error('Error exporting candidate test reports CSV:', error);

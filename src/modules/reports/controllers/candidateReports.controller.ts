@@ -102,7 +102,6 @@ export const getAllCandidates = async (req: Request, res: Response) => {
               }
             }
           });
-
           return { OR: searchConditions };
         });
       }
@@ -592,19 +591,7 @@ export const getAllCandidates = async (req: Request, res: Response) => {
 // Export candidates to CSV
 export const exportCandidateCsv = async (req: Request, res: Response) => {
   try {
-    // Test database connection first
-    try {
-      await prisma.$connect();
-    } catch (dbError) {
-      console.error('Database connection error:', dbError);
-      return errorResponse(
-        res,
-        {},
-        dbError,
-        'Database connection failed',
-        HTTP_STATUS.BAD_GATEWAY
-      );
-    }
+
 
     // Extract parameters from query string
     const {
@@ -693,7 +680,6 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
               }
             }
           });
-
           return { OR: searchConditions };
         });
       }
@@ -870,7 +856,7 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
         'First Name': candidate.firstName,
         'Last Name': candidate.lastName,
         'Email': candidate.email,
-        'Phone': candidate.phone || '',
+        'Phone': candidate.phone ? `="${candidate.phone}"` : '',
         'Job ID': job?.jobId || '',
         'Job Description': job?.description || '',
         'Job Summary': job?.jobSummary || '',
@@ -898,8 +884,8 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
       };
     });
 
-    // Set CSV headers
-    res.setHeader('Content-Type', 'text/csv');
+    // Set CSV headers with UTF-8 BOM for better Excel compatibility
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="candidates-export-${new Date().toISOString().split('T')[0]}.csv"`);
 
     // Convert to CSV format
@@ -910,22 +896,60 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
     // Get headers from first row
     const headers = Object.keys(csvData[0]);
     
-    // Create CSV content
+    // Function to calculate optimal column width based on content
+    const calculateColumnWidths = () => {
+      const columnWidths: { [key: string]: number } = {};
+      
+      // Initialize with header lengths
+      headers.forEach(header => {
+        columnWidths[header] = header.length;
+      });
+      
+      // Check data lengths
+      csvData.forEach(row => {
+        headers.forEach(header => {
+          const value = row[header as keyof typeof row];
+          const valueLength = value ? value.toString().length : 0;
+          if (valueLength > columnWidths[header]) {
+            columnWidths[header] = valueLength;
+          }
+        });
+      });
+      
+      return columnWidths;
+    };
+
+    const columnWidths = calculateColumnWidths();
+    
+    // Create CSV content with optimized spacing and hyperlinks
     const csvContent = [
       headers.join(','),
       ...csvData.map(row => 
         headers.map(header => {
           const value = row[header as keyof typeof row];
+          
+          // Handle phone numbers with special formatting
+          if (header === 'Phone' && typeof value === 'string' && value.startsWith('=')) {
+            return value; // Don't wrap phone numbers that are already formatted for Excel
+          }
+          
+          // Handle Test Links - add HYPERLINK formula for Excel recognition
+          if (header === 'Test Link' && value && typeof value === 'string' && value.startsWith('http')) {
+            return `"=HYPERLINK(""${value}"",""${value}"")"`;
+          }
+          
           // Escape commas and quotes in CSV
           if (typeof value === 'string' && (value.includes(',') || value.includes('"') || value.includes('\n'))) {
             return `"${value.replace(/"/g, '""')}"`;
           }
+          
           return value || '';
         }).join(',')
       )
     ].join('\n');
 
-    return res.status(HTTP_STATUS.OK).send(csvContent);
+    // Add UTF-8 BOM for proper Excel encoding and return CSV
+    return res.status(HTTP_STATUS.OK).send('\uFEFF' + csvContent);
 
   } catch (error) {
     console.error('Error in exportCandidateCsv:', error);
