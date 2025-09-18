@@ -55,6 +55,6 @@ router.post('/upload/offerLetter/candidateJob/:candidateJobId',
 
 // Update CandidateJob status
 router.put('/:candidateJobId/status', verifyToken, updateCandidateStatus);
-router.post('/candidate-job-history', getCandidateJobsByCandidateId);
+router.post('/candidate-job-history', verifyToken, getCandidateJobsByCandidateId);
 
 export default router;

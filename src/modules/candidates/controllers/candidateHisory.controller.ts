@@ -20,6 +20,8 @@ function getStageFromStatus(status?: string | null): string | null {
       return 'Assessment Completed';
     case 'OFFER_SENT':
       return 'Offer Letter Sent';
+    case 'OFFER_ACCEPTED':
+      return 'Hired';
     default:
       return 'Unknown';
   }
@@ -66,21 +68,9 @@ export const getCandidateJobsByCandidateId = async (req: Request, res: Response)
       orderBy: { updatedAt: 'desc' },
     });
 
-    // const results = candidateJobs.map((cj) => (
-      
-    //   return {
-      
-    //   candidateJobId: cj.id,
-    //   jobDbId: cj.job?.id ?? null,
-    //   jobExternalId: cj.job?.jobId ?? null,
-    //   jobSummary: cj.job?.jobSummary ?? null,
-    //   jobRole: cj.job?.jobRole?.name ?? null,
-    //   currentStatus: cj.currentStatus?.status ?? null,
-    //   candidateJobUpdatedAt: cj.updatedAt,
-    // }));
-
     const results = candidateJobs.map((cj) => {
-      const currentStatusValue = cj.currentStatus?.status ?? null;
+      const rawStatus = cj.currentStatus?.status ?? null;
+      const currentStatusValue = rawStatus ? rawStatus.replace(/_/g, ' ') : null;
       const stage = getStageFromStatus(currentStatusValue);
       return {
         candidateJobId: cj.id,
