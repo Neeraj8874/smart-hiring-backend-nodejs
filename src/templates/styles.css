@@ -1,21 +1,25 @@
 body {
   font-family: Arial, sans-serif;
-  padding: 20px 50px;
-  color: #222;
-  font-size: 30px;
+  padding: 25px 40px;
+  color: #333;
+  font-size: 16px;
+  line-height: 1.4;
+  margin: 0;
+  overflow-wrap: break-word;
 }
 
 .logo-top {
-  width: 107%;
-  margin-bottom: 10px;
-  margin-right: 50px;
-  margin-left: -20px;
+  width: 100%;
+  height: auto;
+  margin-bottom: 15px;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 .meta-block > div {
-  font-size: 14px;
-  margin-bottom: 8px;
-  line-height: 1.6;
+  font-size: 16px;
+  margin-bottom: 5px;
+  line-height: 1.5;
 }
 
 .meta-block > div > strong {
@@ -26,33 +30,79 @@ body {
   font-size: 16px;
   font-weight: bold;
   color: #000;
-  margin-top: 30px;
-  margin-bottom: 10px;
+  margin-top: 15px;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  page-break-after: avoid;
+  break-after: avoid;
 }
 
 ul.list {
   margin: 0;
-  padding-left: 40px;
-  line-height: 0.6;
+  padding-left: 18px;
+  line-height: 1.4;
+  page-break-inside: auto;
+  break-inside: auto;
 }
 
 ul.list li {
-  margin-bottom: 10px;
-  font-size: medium;
-
+  margin-bottom: 4px;
+  font-size: 16px;
+  line-height: 1.4;
+  page-break-inside: auto;
+  break-inside: auto;
 }
 
 p {
-  margin: 0 0 10px 0;
-  font-size: medium;
+  margin: 0 0 8px 0;
+  font-size: 16px;
+  line-height: 1.4;
+  page-break-inside: auto;
+  break-inside: auto;
 }
 
 .footer {
-  font-size: 12px;
+  font-size: 16px;
   color: #666;
   margin-top: 40px;
   border-top: 1px solid #ccc;
   padding-top: 10px;
+}
+
+/* Additional improvements for AI template */
+.meta-block {
+  background-color: #f8f9fa;
+  padding: 10px 12px;
+  border-radius: 4px;
+  margin-bottom: 15px;
+  /* border-left: 3px solid #007bff; */
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+.section-title:first-of-type {
+  margin-top: 8px;
+}
+
+/* Page break controls */
+.section {
+  page-break-inside: auto;
+  break-inside: auto;
+  margin-bottom: 8px;
+}
+
+/* Prevent orphaned content */
+.section-title + ul,
+.section-title + p {
+  page-break-before: avoid;
+  break-before: avoid;
+}
+
+/* Ensure proper spacing for professional look */
+.section-title {
+  border-bottom: 1px solid #e0e0e0;
+  padding-bottom: 3px;
 }
 
 @media print {

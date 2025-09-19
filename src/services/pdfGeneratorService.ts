@@ -44,7 +44,18 @@ export const generatePdfFromTemplate = async (
   const page = await browser.newPage();
   await page.setContent(compiledHtml, { waitUntil: 'domcontentloaded' });
 
-  const pdfUint8 = await page.pdf({ format: 'A4', printBackground: true, displayHeaderFooter: true, footerTemplate });
+  const pdfUint8 = await page.pdf({ 
+    format: 'A4', 
+    printBackground: true, 
+    displayHeaderFooter: true, 
+    footerTemplate,
+    margin: {
+      top: '0.5in',
+      right: '0.5in',
+      bottom: '0.8in',
+      left: '0.5in'
+    }
+  });
   await browser.close();
 
   return Buffer.from(pdfUint8);
@@ -78,7 +89,18 @@ export const generateAiPdfFromTemplate = async (
   const page = await browser.newPage();
   await page.setContent(compiledHtml, { waitUntil: 'domcontentloaded' });
 
-  const pdfUint8 = await page.pdf({ format: 'A4', printBackground: true, displayHeaderFooter: true, footerTemplate });
+  const pdfUint8 = await page.pdf({ 
+    format: 'A4', 
+    printBackground: true, 
+    displayHeaderFooter: true, 
+    footerTemplate,
+    margin: {
+      top: '0.5in',
+      right: '0.5in',
+      bottom: '0.8in',
+      left: '0.5in'
+    }
+  });
   await browser.close();
 
   return Buffer.from(pdfUint8);

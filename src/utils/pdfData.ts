@@ -203,6 +203,7 @@ export const getJobDescriptionJsonData = async (jobId: string) => {
       keyResponsibilities: aiJobDescription.keyResponsibilities ?? [],
       primaryRequirements: aiJobDescription.primaryRequirements ?? [],
       secondaryRequirements: aiJobDescription.secondaryRequirements ?? [],
+      educationalRequirements: aiJobDescription.educationalRequirements ?? [],
       inlineStyles: `<style>${styleContent}</style>`,
     };
   };

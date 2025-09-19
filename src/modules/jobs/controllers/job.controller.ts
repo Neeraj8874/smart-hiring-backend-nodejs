@@ -288,6 +288,7 @@ export const createJob = async (req: Request, res: Response) => {
         // Create JobDetailBenefitsPerks junction records
         const benefitsPerksData = benefitsPerksIds.map((benefitsPerksId: string) => ({
           jobDetailId: jobDetail.id,
+          benefitsPerksId: benefitsPerksId,
         }));
         
         await (prisma as any).jobDetailBenefitsPerks.createMany({ data: benefitsPerksData });
@@ -1896,19 +1897,21 @@ export const updateJob = async (req: Request, res: Response) => {
       }
 
       // Handle benefits perks - update many-to-many relationships
-      if (benefitsPerksIds && benefitsPerksIds.length > 0 && existingDetail) {
+      if (benefitsPerksIds !== undefined && existingDetail) {
         // Delete existing benefits perks relationships
         await (prisma as any).jobDetailBenefitsPerks.deleteMany({
           where: { jobDetailId: existingDetail.id }
         });
         
-        // Create new benefits perks relationships
-        const benefitsPerksData = benefitsPerksIds.map((benefitsPerksId: string) => ({
-          jobDetailId: existingDetail.id,
-          benefitsPerksId,
-        }));
-        
-        await (prisma as any).jobDetailBenefitsPerks.createMany({ data: benefitsPerksData });
+        // Create new benefits perks relationships if any are provided
+        if (benefitsPerksIds.length > 0) {
+          const benefitsPerksData = benefitsPerksIds.map((benefitsPerksId: string) => ({
+            jobDetailId: existingDetail.id,
+            benefitsPerksId,
+          }));
+          
+          await (prisma as any).jobDetailBenefitsPerks.createMany({ data: benefitsPerksData });
+        }
       }
     }
 
@@ -2141,7 +2144,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       skills,
       jobDetails,
       generateJD = true, // New parameter to control JD generation
-      jdTemplate = 'basic', // Template type for JD generation
+      jdTemplate = 'ai', // Template type for JD generation
       seniorityLevelId,
       totalPositions,
       departmentId,
@@ -2400,35 +2403,99 @@ export const createJobWithJD = async (req: Request, res: Response) => {
 
     // Step 7: Generate JD if requested
     let jdUrl = null;
+    let aiJobDescription = null;
     if (generateJD) {
       try {
         // Import required services dynamically to avoid circular dependencies
-        const { generatePdfFromTemplate } = await import('../../../services/pdfGeneratorService');
         const { uploadToS3 } = await import('../../../services/S3UploadService');
         const path = await import('path');
 
-        // Generate the PDF from HTML template
-        const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-basic.html');
-        const pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, job.id);
+        let pdfBuffer;
+        let fileName;
 
-        // Upload the PDF to S3
-        const year = new Date().getFullYear();
-        const fileName = `Vrize-JD-${jobRole.name.replace(/\s+/g, '-')}-${nextJobId}.pdf`;
-        const { url } = await uploadToS3({
-          buffer: pdfBuffer,
-          keyPrefix: `job-descriptions/${year}/${job.id}/`,
-          fileName,
-        });
+        if (jdTemplate === 'ai') {
+          // Use AI service and AI template
+          const aiService = await import('../../../services/aiService');
+          const { generateAiPdfFromTemplate } = await import('../../../services/pdfGeneratorService');
 
-        jdUrl = url;
+          // Fetch job with all necessary relations for AI generation
+          const jobForAI = await prisma.job.findUnique({
+            where: { id: job.id },
+            include: {
+              jobRole: {
+                include: {
+                  assessmentMapping: true
+                }
+              },
+              country: true,
+              jobType: true,
+              customer: true,
+              employmentType: true,
+              jobSkills: {
+                where: { isActive: true },
+                include: {
+                  skill: true,
+                  skillLevel: true
+                }
+              },
+              jobDetails: {
+                include: {
+                  jobDetailQualifications: {
+                    where: { isActive: true },
+                    include: {
+                      qualification: true
+                    }
+                  }
+                }
+              }
+            },
+          });
 
-        // Update job with JD URL
-        await prisma.job.update({
-          where: { id: job.id },
-          data: {
-            descriptionUrl: url,
-          },
-        });
+          if (jobForAI) {
+            try {
+              // Generate AI job description
+              aiJobDescription = await aiService.default.generateJobDescription(jobForAI);
+
+              // Generate the PDF from AI template
+              const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-ai.html');
+              pdfBuffer = await generateAiPdfFromTemplate(htmlTemplatePath, job.id, aiJobDescription);
+              fileName = `Vrize-JD-${jobRole.name.replace(/\s+/g, '-')}-${nextJobId}.pdf`;
+            } catch (aiError) {
+              console.error('AI generation error:', aiError);
+              // Fallback to basic template if AI fails
+              const { generatePdfFromTemplate } = await import('../../../services/pdfGeneratorService');
+              const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-basic.html');
+              pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, job.id);
+              fileName = `Vrize-JD-${jobRole.name.replace(/\s+/g, '-')}-${nextJobId}.pdf`;
+            }
+          }
+        } else {
+          // Use basic template
+          const { generatePdfFromTemplate } = await import('../../../services/pdfGeneratorService');
+          const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-basic.html');
+          pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, job.id);
+          fileName = `Vrize-JD-${jobRole.name.replace(/\s+/g, '-')}-${nextJobId}.pdf`;
+        }
+
+        if (pdfBuffer) {
+          // Upload the PDF to S3
+          const year = new Date().getFullYear();
+          const { url } = await uploadToS3({
+            buffer: pdfBuffer,
+            keyPrefix: `job-descriptions/${year}/${job.id}/`,
+            fileName,
+          });
+
+          jdUrl = url;
+
+          // Update job with JD URL
+          await prisma.job.update({
+            where: { id: job.id },
+            data: {
+              descriptionUrl: url,
+            },
+          });
+        }
 
         // Job remains in DRAFT status after JD generation
         // No need to change status - it stays in DRAFT
@@ -2475,6 +2542,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       job: completeJob,
       jdGenerated: generateJD,
       jdUrl: jdUrl,
+      aiJobDescription: aiJobDescription,
       message: generateJD && jdUrl ? 'Job created and JD generated successfully' : 'Job created successfully (JD generation skipped)'
     }, {}, 'Job created successfully', HTTP_STATUS.CREATED);
 
@@ -2501,7 +2569,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       skills,
       jobDetails,
       generateJD = true, // New parameter to control JD generation
-      jdTemplate = 'basic', // Template type for JD generation
+      jdTemplate = 'ai', // Template type for JD generation
       seniorityLevelId,
       totalPositions,
       departmentId,
@@ -2764,7 +2832,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       }
 
       // Handle benefits perks - update many-to-many relationships
-      if (benefitsPerksIds && benefitsPerksIds.length > 0) {
+      if (benefitsPerksIds !== undefined) {
         // Get the jobDetail ID
         const jobDetail = await prisma.jobDetail.findUnique({
           where: { jobId },
@@ -2777,12 +2845,15 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
             where: { jobDetailId: jobDetail.id }
           });
           
-          // Create new benefits perks relationships
-          const benefitsPerksData = benefitsPerksIds.map((benefitsPerksId: string) => ({
-            jobDetailId: jobDetail.id,
-          }));
-          
-          await (prisma as any).jobDetailBenefitsPerks.createMany({ data: benefitsPerksData });
+          // Create new benefits perks relationships if any are provided
+          if (benefitsPerksIds.length > 0) {
+            const benefitsPerksData = benefitsPerksIds.map((benefitsPerksId: string) => ({
+              jobDetailId: jobDetail.id,
+              benefitsPerksId: benefitsPerksId,
+            }));
+            
+            await (prisma as any).jobDetailBenefitsPerks.createMany({ data: benefitsPerksData });
+          }
         }
       }
     }
@@ -2795,10 +2866,10 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
 
     // Generate JD if requested
     let jdUrl = null;
+    let aiJobDescription = null;
     if (generateJD) {
       try {
         // Import required services dynamically to avoid circular dependencies
-        const { generatePdfFromTemplate } = await import('../../../services/pdfGeneratorService');
         const { uploadToS3 } = await import('../../../services/S3UploadService');
         const path = await import('path');
 
@@ -2808,28 +2879,92 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
           select: { name: true }
         });
 
-        // Generate the PDF from HTML template
-        const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-basic.html');
-        const pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, jobId);
+        let pdfBuffer;
+        let fileName;
 
-        // Upload the PDF to S3 (this will override any existing JD with the same filename)
-        const year = new Date().getFullYear();
-        const fileName = `Vrize-JD-${jobRole?.name?.replace(/\s+/g, '-')}-${updatedJob.jobId}.pdf`;
-        const { url } = await uploadToS3({
-          buffer: pdfBuffer,
-          keyPrefix: `job-descriptions/${year}/${jobId}/`,
-          fileName,
-        });
+        if (jdTemplate === 'ai') {
+          // Use AI service and AI template
+          const aiService = await import('../../../services/aiService');
+          const { generateAiPdfFromTemplate } = await import('../../../services/pdfGeneratorService');
 
-        jdUrl = url;
+          // Fetch job with all necessary relations for AI generation
+          const jobForAI = await prisma.job.findUnique({
+            where: { id: jobId },
+            include: {
+              jobRole: {
+                include: {
+                  assessmentMapping: true
+                }
+              },
+              country: true,
+              jobType: true,
+              customer: true,
+              employmentType: true,
+              jobSkills: {
+                where: { isActive: true },
+                include: {
+                  skill: true,
+                  skillLevel: true
+                }
+              },
+              jobDetails: {
+                include: {
+                  jobDetailQualifications: {
+                    where: { isActive: true },
+                    include: {
+                      qualification: true
+                    }
+                  }
+                }
+              }
+            },
+          });
 
-        // Update job with new JD URL (overrides existing descriptionUrl)
-        await prisma.job.update({
-          where: { id: jobId },
-          data: {
-            descriptionUrl: url,
-          },
-        });
+          if (jobForAI) {
+            try {
+              // Generate AI job description
+              aiJobDescription = await aiService.default.generateJobDescription(jobForAI);
+
+              // Generate the PDF from AI template
+              const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-ai.html');
+              pdfBuffer = await generateAiPdfFromTemplate(htmlTemplatePath, jobId, aiJobDescription);
+              fileName = `Vrize-JD-${jobRole?.name?.replace(/\s+/g, '-')}-${updatedJob.jobId}.pdf`;
+            } catch (aiError) {
+              console.error('AI generation error:', aiError);
+              // Fallback to basic template if AI fails
+              const { generatePdfFromTemplate } = await import('../../../services/pdfGeneratorService');
+              const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-basic.html');
+              pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, jobId);
+              fileName = `Vrize-JD-${jobRole?.name?.replace(/\s+/g, '-')}-${updatedJob.jobId}.pdf`;
+            }
+          }
+        } else {
+          // Use basic template
+          const { generatePdfFromTemplate } = await import('../../../services/pdfGeneratorService');
+          const htmlTemplatePath = path.join(__dirname, '../../../templates/JD-template-basic.html');
+          pdfBuffer = await generatePdfFromTemplate(htmlTemplatePath, jobId);
+          fileName = `Vrize-JD-${jobRole?.name?.replace(/\s+/g, '-')}-${updatedJob.jobId}.pdf`;
+        }
+
+        if (pdfBuffer) {
+          // Upload the PDF to S3 (this will override any existing JD with the same filename)
+          const year = new Date().getFullYear();
+          const { url } = await uploadToS3({
+            buffer: pdfBuffer,
+            keyPrefix: `job-descriptions/${year}/${jobId}/`,
+            fileName,
+          });
+
+          jdUrl = url;
+
+          // Update job with new JD URL (overrides existing descriptionUrl)
+          await prisma.job.update({
+            where: { id: jobId },
+            data: {
+              descriptionUrl: url,
+            },
+          });
+        }
 
       } catch (jdError) {
         console.error('JD generation error:', jdError);
@@ -2924,6 +3059,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       job: completeJob,
       jdGenerated: generateJD,
       jdUrl: jdUrl,
+      aiJobDescription: aiJobDescription,
       message: generateJD && jdUrl ? 'Job updated and JD regenerated successfully' : 'Job updated successfully (JD generation skipped)'
     }, {}, 'Job updated successfully', HTTP_STATUS.OK);
 
