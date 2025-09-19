@@ -112,8 +112,8 @@ export const getCandidateTestReports = async (req: Request, res: Response) => {
       if (passed === 'true' || passed === 'false' || passed === true || passed === false) {
         reportWhere.passed = passed === 'true' || passed === true;
       } else {
-        return errorResponse(res, null, {}, 'Invalid passed value, must be true or false', HTTP_STATUS.BAD_REQUEST);
-        return errorResponse(res, null, {}, 'Invalid passed value, must be true or false', HTTP_STATUS.BAD_REQUEST);
+        errorResponse(res, null, {}, 'Invalid passed value, must be true or false', HTTP_STATUS.BAD_REQUEST);
+        return;
       }
     }
 
@@ -330,7 +330,8 @@ export async function candidateTestStartedHandler(req: Request, res: Response) {
     } = req.body || {};
 
     if (!accessKey || !email) {
-      return errorResponse(res, {}, {}, "accessKey and email required", HTTP_STATUS.BAD_REQUEST);
+      errorResponse(res, {}, {}, "accessKey and email required", HTTP_STATUS.BAD_REQUEST);
+      return;
     }
 
     const idem = req.header("X-Idempotency-Key") ?? `mtl:start:${accessKey}:${email}`;
@@ -355,11 +356,13 @@ export async function candidateTestStartedHandler(req: Request, res: Response) {
     }
 
     if (!candidateJob) {
-      return errorResponse(res, {}, {}, "CandidateJob not found for accessKey+email", HTTP_STATUS.NOT_FOUND);
+      errorResponse(res, {}, {}, "CandidateJob not found for accessKey+email", HTTP_STATUS.NOT_FOUND);
+      return;
     }
 
     if (candidateJob.testSentAt) {
-      return successResponse(res, { candidateJobId: candidateJob.id, alreadyStarted: true }, {}, "Already started", HTTP_STATUS.OK);
+      successResponse(res, { candidateJobId: candidateJob.id, alreadyStarted: true }, {}, "Already started", HTTP_STATUS.OK);
+      return;
     }
 
     let startDate: Date;
@@ -383,11 +386,13 @@ export async function candidateTestStartedHandler(req: Request, res: Response) {
         updatedAt: new Date(),
       },
     });
-    return successResponse(res, { candidateJobId: candidateJob.id, testStartedAt: updated.testSentAt }, {}, "Candidate marked as Test In Progress", HTTP_STATUS.OK);
+    successResponse(res, { candidateJobId: candidateJob.id, testStartedAt: updated.testSentAt }, {}, "Candidate marked as Test In Progress", HTTP_STATUS.OK);
+    return;
 
   } catch (err: any) {
     console.error("candidateTestStartedHandler error:", err);
-    return errorResponse(res, {}, { error: err?.message ?? String(err) }, "Failed to process test start", HTTP_STATUS.INTERNAL_SERVER_ERROR);
+    errorResponse(res, {}, { error: err?.message ?? String(err) }, "Failed to process test start", HTTP_STATUS.INTERNAL_SERVER_ERROR);
+    return;
   }
 }
 
@@ -461,7 +466,8 @@ export const candidateTestReportExportCsv = async (req: Request, res: Response) 
       if (passedStr === 'true' || passedStr === 'false') {
         reportWhere.passed = passedStr === 'true';
       } else {
-        return errorResponse(res, null, {}, 'Invalid passed value, must be true or false', HTTP_STATUS.BAD_REQUEST);
+        errorResponse(res, null, {}, 'Invalid passed value, must be true or false', HTTP_STATUS.BAD_REQUEST);
+        return;
       }
     }
 

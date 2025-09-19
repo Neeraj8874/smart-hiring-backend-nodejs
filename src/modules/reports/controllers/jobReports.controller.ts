@@ -400,13 +400,14 @@ export const getJobReports = async (req: Request, res: Response) => {
     ]);
     } catch (queryError) {
       console.error('Database query error:', queryError);
-      return errorResponse(
+      errorResponse(
         res,
         {},
         queryError,
         'Failed to fetch job data from database',
         HTTP_STATUS.INTERNAL_SERVER_ERROR
       );
+      return;
     }
 
 
@@ -441,7 +442,11 @@ export const getJobReports = async (req: Request, res: Response) => {
         jobRole: job.jobRole,
         country: job.country,
         jobType: job.jobType,
-        customer: filteredCustomer,
+        customer: {
+          id: filteredCustomer?.id,
+          name: filteredCustomer?.name
+        },
+        projects: filteredCustomer?.projects || [],
         employmentType: job.employmentType,
         workingCondition: job.workingCondition,
         currentStatus: job.currentStatus,
@@ -469,23 +474,25 @@ export const getJobReports = async (req: Request, res: Response) => {
     const totalPages = Math.ceil(totalCount / limitNum);
     
     
-    return successResponse(res, {
+    successResponse(res, {
       totalRecords: totalCount,
       page: pageNum,
       pageSize: limitNum,
       totalPages,
       results
     });
+    return;
 
   } catch (error) {
     console.error('Error in getJobReports:', error);
-    return errorResponse(
+    errorResponse(
       res,
       {},
       error,
       'Failed to fetch job reports',
       HTTP_STATUS.INTERNAL_SERVER_ERROR
     );
+    return;
   }
 };
 
@@ -819,5 +826,6 @@ export const exportJobCsv = async (req: Request, res: Response) => {
 
   } catch (error) {
     errorResponse(res, error, 'CSV export failed');
+    return;
   }
 };

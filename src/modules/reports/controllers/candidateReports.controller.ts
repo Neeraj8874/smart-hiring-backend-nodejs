@@ -437,13 +437,14 @@ export const getAllCandidates = async (req: Request, res: Response) => {
       ]);
     } catch (dbError) {
       console.error('Database query error:', dbError);
-      return errorResponse(
+      errorResponse(
         res,
         {},
         dbError,
         'Failed to fetch candidate reports',
         HTTP_STATUS.INTERNAL_SERVER_ERROR
       );
+      return;
     }
 
     // Transform the data for better readability
@@ -533,18 +534,19 @@ export const getAllCandidates = async (req: Request, res: Response) => {
             jobSummary: cj.job.jobSummary,
             isTestRequired: cj.job.isTestRequired,
             jobRole: cj.job.jobRole,
-            customer: (() => {
+            customer: {
+              id: cj.job.customer?.id,
+              name: cj.job.customer?.name
+            },
+            projects: (() => {
               // Filter projects based on selected projectIds
-              let filteredCustomer = cj.job.customer;
-              if (validProjectIds.length > 0 && cj.job.customer?.projects) {
-                filteredCustomer = {
-                  ...cj.job.customer,
-                  projects: cj.job.customer.projects.filter((project: any) => 
-                    validProjectIds.includes(project.id)
-                  )
-                };
+              let projectsToShow = cj.job.customer?.projects || [];
+              if (validProjectIds.length > 0) {
+                projectsToShow = cj.job.customer?.projects?.filter((project: any) => 
+                  validProjectIds.includes(project.id)
+                ) || [];
               }
-              return filteredCustomer;
+              return projectsToShow;
             })(),
             jobType: cj.job.jobType,
             country: cj.job.country,
@@ -568,23 +570,25 @@ export const getAllCandidates = async (req: Request, res: Response) => {
 
     const totalPages = Math.ceil(totalCount / limitNum);
     
-    return successResponse(res, {
+    successResponse(res, {
       totalRecords: totalCount,
       page: pageNum,
       pageSize: limitNum,
       totalPages,
       results
     }, 'Candidate reports fetched successfully');
+    return;
 
   } catch (error) {
     console.error('Error in getAllCandidates:', error);
-    return errorResponse(
+    errorResponse(
       res,
       {},
       error,
       'Failed to fetch candidate data',
       HTTP_STATUS.INTERNAL_SERVER_ERROR
     );
+    return;
   }
 };
 
@@ -790,7 +794,13 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
                 },
                 customer: {
                   select: {
-                    name: true
+                    name: true,
+                    projects: {
+                      select: {
+                        id: true,
+                        name: true
+                      }
+                    }
                   }
                 },
                 jobType: {
@@ -862,6 +872,7 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
         'Job Summary': job?.jobSummary || '',
         'Job Role': job?.jobRole?.name || '',
         'Customer': job?.customer?.name || '',
+        'Projects': job?.customer?.projects?.map((p: any) => p.name).join(', ') || '',
         'Work Type': job?.jobType?.name || '',
         'Country': job?.country?.name || '',
         'Employment Type': job?.employmentType?.name || '',
@@ -890,7 +901,8 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
 
     // Convert to CSV format
     if (csvData.length === 0) {
-      return res.status(HTTP_STATUS.OK).send('No data found');
+      res.status(HTTP_STATUS.OK).send('No data found');
+      return;
     }
 
     // Get headers from first row
@@ -948,18 +960,20 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
       )
     ].join('\n');
 
-    // Add UTF-8 BOM for proper Excel encoding and return CSV
-    return res.status(HTTP_STATUS.OK).send('\uFEFF' + csvContent);
+    // Add UTF-8 BOM for proper Excel encoding and send CSV
+    res.status(HTTP_STATUS.OK).send('\uFEFF' + csvContent);
+    return;
 
   } catch (error) {
     console.error('Error in exportCandidateCsv:', error);
-    return errorResponse(
+    errorResponse(
       res,
       {},
       error,
       'Failed to export candidate data',
       HTTP_STATUS.INTERNAL_SERVER_ERROR
     );
+    return;
   }
 };
 
