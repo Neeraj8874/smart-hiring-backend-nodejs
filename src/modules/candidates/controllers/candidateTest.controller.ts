@@ -257,7 +257,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     schedule: {
       name: `JOB-${job.jobId ?? job.id}-${Date.now()}`,
       sourceApp: 'Smart-Hiring',
-      access: { type: 'OpenForAll' }, // or "ByInvitation"
+      access: { type: 'ByInvitation' }, // or "ByInvitation"
       scheduleType: 'AlwaysOn',
       ...(process.env.METTL_HOOK_START ? { testStartNotificationUrl: process.env.METTL_HOOK_START } : {}),
       ...(process.env.METTL_HOOK_FINISH ? { testFinishNotificationUrl: process.env.METTL_HOOK_FINISH } : {}),
