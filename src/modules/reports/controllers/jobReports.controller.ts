@@ -446,7 +446,16 @@ export const getJobReports = async (req: Request, res: Response) => {
           id: filteredCustomer?.id,
           name: filteredCustomer?.name
         },
-        projects: filteredCustomer?.projects || [],
+        projects: (() => {
+          // Filter projects based on selected projectIds
+          let projectsToShow = job.customer?.projects || [];
+          if (validProjectIds.length > 0) {
+            projectsToShow = job.customer?.projects?.filter((project: any) => 
+              validProjectIds.includes(project.id)
+            ) || [];
+          }
+          return projectsToShow;
+        })(),
         employmentType: job.employmentType,
         workingCondition: job.workingCondition,
         currentStatus: job.currentStatus,

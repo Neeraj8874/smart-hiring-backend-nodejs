@@ -872,7 +872,16 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
         'Job Summary': job?.jobSummary || '',
         'Job Role': job?.jobRole?.name || '',
         'Customer': job?.customer?.name || '',
-        'Projects': job?.customer?.projects?.map((p: any) => p.name).join(', ') || '',
+        'Projects': (() => {
+          // Filter projects based on selected projectIds
+          let projectsToShow = job?.customer?.projects || [];
+          if (validProjectIds.length > 0) {
+            projectsToShow = job?.customer?.projects?.filter((project: any) => 
+              validProjectIds.includes(project.id)
+            ) || [];
+          }
+          return projectsToShow.map((p: any) => p.name).join(', ');
+        })(),
         'Work Type': job?.jobType?.name || '',
         'Country': job?.country?.name || '',
         'Employment Type': job?.employmentType?.name || '',
