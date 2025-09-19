@@ -7,21 +7,43 @@ import { errorResponse, successResponse } from '../../../utils/response';
 
 const prisma = new PrismaClient();
 
+type CandidateEmailPayload = {
+  candidateId: string;
+  email: string;
+  testLink: string;
+};
 // Email service function using the provided API
-const sendEmailViaService = async (jobId: string, userId: string, candidateIds: string[]) => {
+const sendEmailViaService = async (
+  jobId: string,
+  userId: string,
+  candidateIdsOrPayloads: string[] | CandidateEmailPayload[]
+) => {
   try {
-    const emailPayload = {
-      jobId,
-      userId,
-      candidateIds
-    };
+    if (!Array.isArray(candidateIdsOrPayloads) || candidateIdsOrPayloads.length === 0) {
+      // nothing to send
+      return { success: true, message: 'no candidates to email' };
+    }
+
+    // detect whether it's string[] or object[]
+    const first = candidateIdsOrPayloads[0] as any;
+    const isStringArray = typeof first === 'string';
+
+    // Build body according to what Email Service expects
+    // - If old Email Service expects { jobId, userId, candidateIds: string[] } -> keep that
+    // - If new Email Service can accept { jobId, userId, candidates: CandidateEmailPayload[] } -> use that
+    const body =
+      isStringArray
+        ? { jobId, userId, candidateIds: candidateIdsOrPayloads }
+        : { jobId, userId, candidates: candidateIdsOrPayloads };
 
     const response = await fetch('http://44.222.228.28/api/email/send', {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        // add Authorization header if your email service expects it:
+        // ...(process.env.BACKEND_SVC_TOKEN ? { Authorization: `Bearer ${process.env.BACKEND_SVC_TOKEN}` } : {}),
       },
-      body: JSON.stringify(emailPayload)
+      body: JSON.stringify(body),
     });
 
     if (!response.ok) {
@@ -29,7 +51,7 @@ const sendEmailViaService = async (jobId: string, userId: string, candidateIds: 
       throw new Error(`Email service error: ${response.status} - ${errorData.message || 'Unknown error'}`);
     }
 
-    const result = await response.json();
+    const result = await response.json().catch(() => ({}));
     console.log('Email service response:', result);
     return result;
   } catch (error) {
@@ -157,23 +179,22 @@ export const sendTestLinksToMultipleCandidates = async (req: Request, res: Respo
 };
 
 // Helper function to process a single job request
-async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Date) {
+export async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Date) {
   const { jobId, userId, candidateIds } = jobRequest;
 
+  // 1) basic validations & job fetch
   const job = await prisma.job.findFirst({
     where: { id: jobId, isActive: true },
     include: { jobRole: true, customer: true, currentStatus: true },
   });
-
   if (!job) throw new Error('Job not found or inactive');
-
   if (!job.isTestRequired) throw new Error('Test is not required for this job');
-
   if (job.currentStatus?.status !== 'OPEN') throw new Error('Test can only be sent for jobs with OPEN status');
 
   const user = await prisma.user.findFirst({ where: { id: userId, isActive: true } });
   if (!user) throw new Error('User not found or inactive');
 
+  // 2) candidateJobs fetch
   const candidateJobs = await prisma.candidateJob.findMany({
     where: {
       jobId,
@@ -184,23 +205,18 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     include: {
       candidate: true,
       currentStatus: {
-        select: {
-          id: true,
-          status: true,
-          createdAt: true,
-        },
+        select: { id: true, status: true, createdAt: true },
       },
     },
   });
 
-  const validCandidateJobs = candidateJobs;
-  if (validCandidateJobs.length === 0) {
+  if (!candidateJobs || candidateJobs.length === 0) {
     throw new Error('No active candidate applications found for the specified job and candidates');
   }
 
+  const validCandidateJobs = candidateJobs;
   const candidatesWithExistingTests = validCandidateJobs.filter(cj => cj.testLink !== null);
   const candidatesWithCompletedTests = validCandidateJobs.filter(cj => cj.testCompletedAt !== null);
-
   const candidatesToProcess = validCandidateJobs.filter(
     cj =>
       cj.testLink === null &&
@@ -212,6 +228,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     throw new Error('All specified candidates already have tests assigned or completed');
   }
 
+  // prepare result containers
   const results: any[] = [];
   const errors: any[] = [];
   const warnings: any[] = [];
@@ -228,7 +245,6 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
       })),
     });
   }
-
   if (candidatesWithCompletedTests.length > 0) {
     warnings.push({
       type: 'completed_tests',
@@ -241,125 +257,115 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     });
   }
 
+  // 3) find mapped assessment for this job role
   const mapping = await prisma.jobRoleAssessmentMapping.findUnique({
     where: { jobRoleId: job.jobRoleId },
   });
-
   if (!mapping || !mapping.mettlAssessmentId) {
     throw new Error('No Mettl assessment mapping found for this job role');
   }
 
+  // 4) call Email Service combined endpoint: create schedule + register candidates
   const emailSvcUrl = process.env.EMAIL_SVC_URL;
   if (!emailSvcUrl) throw new Error('EMAIL_SVC_URL is not configured');
 
-  const schedulePayload = {
-    assessmentId: mapping.mettlAssessmentId,
-    schedule: {
-      name: `JOB-${job.jobId ?? job.id}-${Date.now()}`,
-      sourceApp: 'Smart-Hiring',
-      access: { type: 'ByInvitation' }, // or "ByInvitation"
-      scheduleType: 'AlwaysOn',
-      ...(process.env.METTL_HOOK_START ? { testStartNotificationUrl: process.env.METTL_HOOK_START } : {}),
-      ...(process.env.METTL_HOOK_FINISH ? { testFinishNotificationUrl: process.env.METTL_HOOK_FINISH } : {}),
-      ...(process.env.METTL_HOOK_GRADED ? { testGradedNotificationUrl: process.env.METTL_HOOK_GRADED } : {}),
-    },
-  };
-
-  const scheduleResp = await fetch(`${emailSvcUrl}/api/mettl/schedules`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json'
-    },
-    body: JSON.stringify(schedulePayload),
-  });
-
-  if (!scheduleResp.ok) {
-    const txt = await scheduleResp.text().catch(() => '');
-    throw new Error(`Failed to create schedule via Emails Service: HTTP ${scheduleResp.status} ${txt}`);
-  }
-
-  const scheduleData: {
-    status?: string;
-    scheduleAccessKey?: string;
-    scheduleLink?: string;
-    mettlAssessmentId?: string | number;
-  } = await scheduleResp.json().catch(() => ({} as any));
-
-  if (!scheduleData?.scheduleLink || !scheduleData?.scheduleAccessKey) {
-    throw new Error('Emails Service did not return scheduleLink and/or scheduleAccessKey');
-  }
-
-  const { scheduleLink, scheduleAccessKey } = scheduleData;
-
+  // Build candidate registration payload rows (extra.Reference Id = candidateJob.id)
   const regCandidates = candidatesToProcess.map(cj => ({
     firstName: cj.candidate.firstName || 'Candidate',
     lastName: cj.candidate.lastName || undefined,
     email: cj.candidate.email,
+    phone: (cj.candidate as any).phone || undefined,
     extra: { candidateJobId: cj.id, jobId: jobId },
   }));
 
-  let registeredCandidates: Array<{ email: string; encryptedLink?: string; registrationId?: string; raw?: any }> = [];
-  let registrationFailed = false;
+  // Call the Email Service single endpoint which must: create schedule, register candidates, and return registeredCandidates
+  const combinedResp = await fetch(`${emailSvcUrl}/api/mettl/schedules-with-registrations`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      assessmentId: mapping.mettlAssessmentId,
+      scheduleOptions: {
+        name: `JOB-${job.jobId ?? job.id}-${Date.now()}`,
+        sourceApp: process.env.METTL_SOURCE_APP || 'Smart-Hiring',
+        access: { type: 'ByInvitation' }, // ByInvitation recommended for per-candidate links
+        scheduleType: 'AlwaysOn',
+        ...(process.env.METTL_HOOK_START ? { testStartNotificationUrl: process.env.METTL_HOOK_START } : {}),
+        ...(process.env.METTL_HOOK_FINISH ? { testFinishNotificationUrl: process.env.METTL_HOOK_FINISH } : {}),
+        ...(process.env.METTL_HOOK_GRADED ? { testGradedNotificationUrl: process.env.METTL_HOOK_GRADED } : {}),
+      },
+      candidates: regCandidates,
+      batchSize: 50,
+    }),
+  });
 
-  // Attempt to register candidates in Email Service (with batching)
-  try {
-    // call the emails service endpoint that creates registrations and returns encrypted links
-    const regResp = await fetch(`${emailSvcUrl}/api/mettl/schedules-with-registrations`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        accessKey: scheduleAccessKey,
-        candidates: regCandidates,
-        batchSize: 50,
-      }),
-    });
-
-    if (!regResp.ok) {
-      const txt = await regResp.text().catch(() => '');
-      registrationFailed = true;
-      warnings.push({
-        type: 'registration_failed',
-        message: `Candidate registration failed at Email Service: HTTP ${regResp.status} ${txt}`,
-      });
-    } else {
-      const regJson = await regResp.json().catch(() => ({} as any));
-      const items = regJson?.data?.registeredCandidates ?? regJson?.registeredCandidates ?? regJson?.results ?? regJson;
-      if (!Array.isArray(items)) {
-        registrationFailed = true;
-        warnings.push({
-          type: 'registration_unexpected',
-          message: 'Email Service returned unexpected registration response shape',
-          raw: regJson,
-        });
-      } else {
-        registeredCandidates = items.map((it: any) => ({
-          email: it.email,
-          encryptedLink: it.encryptedLink || it.encryptedUrl || it.testLink || it.accessUrl || null,
-          registrationId: it.registrationId || it.registrationId || it.id || null,
-          raw: it,
-        }));
-      }
-    }
-  } catch (e) {
-    registrationFailed = true;
-    warnings.push({ type: 'registration_error', message: 'Failed to register candidates', error: (e instanceof Error ? e.message : String(e)) });
+  if (!combinedResp.ok) {
+    const txt = await combinedResp.text().catch(() => '');
+    throw new Error(`Failed to create schedule+registrations via Email Service: HTTP ${combinedResp.status} ${txt}`);
   }
 
-  try {
-    const candidateIdsForEmail = candidatesToProcess.map(cj => cj.candidateId);
+  const combinedJson = await combinedResp.json().catch(() => ({} as any));
+  const combinedData = combinedJson?.data ?? combinedJson;
 
-    const regByEmail = new Map<string, { encryptedLink?: string | null; registrationId?: string | null }>();
-    for (const rc of registeredCandidates) {
-      if (rc.email) regByEmail.set(rc.email.toLowerCase(), { encryptedLink: rc.encryptedLink ?? null, registrationId: rc.registrationId ?? null });
-    }
+  // Expected fields in response
+  const scheduleAccessKey = combinedData?.scheduleAccessKey ?? combinedData?.accessKey ?? null;
+  const scheduleLink = combinedData?.scheduleLink ?? combinedData?.accessUrl ?? null;
+  const registeredItems: any[] = combinedData?.registeredCandidates ?? combinedData?.registered ?? combinedData?.results ?? [];
 
-    for (const candidateJob of candidatesToProcess) {
-      try {
-        const rc = regByEmail.get((candidateJob.candidate.email || '').toLowerCase());
-        const candidateSpecificLink = rc?.encryptedLink ?? null;
-        const linkToStore = candidateSpecificLink ?? scheduleLink;
+  if (!scheduleAccessKey || !scheduleLink) {
+    // Not fatal if email service returns partial result — surface error
+    throw new Error(`Email Service did not return scheduleAccessKey/scheduleLink; response: ${JSON.stringify(combinedData).slice(0, 600)}`);
+  }
 
-        // Create new status record
+  if (!Array.isArray(registeredItems) || registeredItems.length === 0) {
+    // warn and fall back to schedule link for everyone if no per-candidate links were returned
+    warnings.push({
+      type: 'no_registrations',
+      message: 'No registeredCandidates returned by Email Service; falling back to scheduleLink for all candidates',
+      raw: combinedData,
+    });
+  }
+
+  // 5) Normalize registrations and map by email (lowercase) and by reference id
+  const regByEmail = new Map<string, any>();
+  const regByReference = new Map<string, any>();
+
+  for (const it of registeredItems) {
+    const raw = it.raw ?? it;
+    const email =
+      (it.email || it['Email Address'] || it.candidateEmail || raw?.email || raw?.candidateEmail || '').toString().toLowerCase();
+    const encryptedLink =
+      it.encryptedLink ??
+      it.encryptedUrl ??
+      it.testLink ??
+      it.accessUrl ??
+      it.url ??
+      raw?.encryptedUrl ??
+      raw?.accessUrl ??
+      raw?.encryptedLink ??
+      null;
+    const registrationId = it.registrationId ?? it.candidateId ?? it.id ?? raw?.registrationId ?? raw?.candidate_instance_id ?? null;
+    // Attempt to capture reference id we sent in the registration row (Mettl might echo it)
+    const candidateReference =
+      it['Reference Id'] ?? it.referenceId ?? it.candidateReference ?? raw?.['Reference Id'] ?? raw?.referenceId ?? raw?.ReferenceId ?? null;
+
+    if (email) regByEmail.set(email, { encryptedLink, registrationId, raw, candidateReference });
+    if (candidateReference) regByReference.set(String(candidateReference), { encryptedLink, registrationId, raw, candidateReference });
+  }
+
+  // 6) Update DB per candidate: prefer encryptedLink > scheduleLink. create TEST_SENT status idempotently.
+  for (const candidateJob of candidatesToProcess) {
+    try {
+      const emailLower = (candidateJob.candidate.email || '').toLowerCase();
+      const byRef = regByReference.get(String(candidateJob.id));
+      const byEmail = regByEmail.get(emailLower);
+      const regRec = byRef ?? byEmail ?? null;
+
+      const candidateSpecificLink = regRec?.encryptedLink ?? null;
+      const linkToStore = candidateSpecificLink ?? scheduleLink;
+
+      // Create status record only if current status isn't already TEST_SENT
+      let newStatusId: string | undefined = undefined;
+      if ((candidateJob.currentStatus?.status ?? '').toUpperCase() !== 'TEST_SENT') {
         const newStatus = await prisma.candidateJobStatus.create({
           data: {
             status: 'TEST_SENT',
@@ -368,52 +374,62 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
             updatedById: userId,
           },
         });
-
-        // Update candidate job (store encrypted per-candidate link if available, else schedule link)
-        await prisma.candidateJob.update({
-          where: { id: candidateJob.id },
-          data: {
-            testLink: linkToStore,
-            scheduleAccessKey: scheduleAccessKey,
-            testSentAt: new Date(),
-            currentStatusId: newStatus.id,
-            updatedAt: new Date(),
-          },
-        });
-
-        results.push({
-          candidateId: candidateJob.candidateId,
-          candidateName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`,
-          email: candidateJob.candidate.email,
-          testLink: linkToStore,
-          scheduleAccessKey,
-          status: 'success',
-          sentAt: new Date().toISOString(),
-          registrationId: rc?.registrationId ?? null,
-          usedEncryptedLink: !!candidateSpecificLink,
-        });
-      } catch (candidateError) {
-        console.error(`Error updating candidate ${candidateJob.candidateId}:`, candidateError);
-        errors.push({
-          candidateId: candidateJob.candidateId,
-          candidateName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`,
-          error: candidateError instanceof Error ? candidateError.message : 'Database update failed',
-        });
+        newStatusId = newStatus.id;
       }
+
+      // Update candidateJob; if created newStatusId set it, else preserve existing currentStatusId
+      await prisma.candidateJob.update({
+        where: { id: candidateJob.id },
+        data: {
+          testLink: linkToStore,
+          scheduleAccessKey: scheduleAccessKey,
+          testSentAt: new Date(),
+          currentStatusId: newStatusId ?? candidateJob.currentStatus?.id ?? undefined,
+          updatedAt: new Date(),
+        },
+      });
+
+      results.push({
+        candidateId: candidateJob.candidateId,
+        candidateName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`,
+        email: candidateJob.candidate.email,
+        testLink: linkToStore,
+        scheduleAccessKey,
+        status: 'success',
+        sentAt: new Date().toISOString(),
+        registrationId: regRec?.registrationId ?? null,
+        usedEncryptedLink: !!candidateSpecificLink,
+        rawRegistration: regRec?.raw ?? null,
+      });
+    } catch (candidateError) {
+      console.error(`Error updating candidate ${candidateJob.candidateId}:`, candidateError);
+      errors.push({
+        candidateId: candidateJob.candidateId,
+        candidateName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`,
+        error: candidateError instanceof Error ? candidateError.message : 'Database update failed',
+      });
     }
-
-    await sendEmailViaService(jobId, userId, candidateIdsForEmail);
-
-  } catch (emailError) {
-    console.error('Email service / DB update failed:', emailError);
-    throw new Error(
-      `Failed to send emails via email service or update DB: ${emailError instanceof Error ? emailError.message : 'Unknown error'}`
-    );
   }
 
+  // 7) Trigger sending emails through Email Service with per-candidate payloads (so template uses candidate-specific link)
+  try {
+    const candidateEmailPayloads = results.map(r => ({ candidateId: r.candidateId, email: r.email, testLink: r.testLink }));
+    if (candidateEmailPayloads.length) {
+      // sendEmailViaService should accept array of { candidateId, email, testLink } and use testLink in template
+      await sendEmailViaService(jobId, userId, candidateEmailPayloads);
+    }
+  } catch (sendErr) {
+    console.error('sendEmailViaService failed after registrations:', sendErr);
+    warnings.push({
+      type: 'email_failed',
+      message: 'Failed to trigger email service after registration',
+      error: sendErr instanceof Error ? sendErr.message : String(sendErr),
+    });
+  }
+
+  // 8) handle candidates not found/applied
   const processedCandidateIds = validCandidateJobs.map(cj => cj.candidateId);
   const notFoundCandidates = candidateIds.filter(id => !processedCandidateIds.includes(id));
-
   for (const candidateId of notFoundCandidates) {
     const candidateExists = await prisma.candidate.findUnique({ where: { id: candidateId } });
     if (!candidateExists) {
@@ -425,6 +441,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     }
   }
 
+  // 9) Final response payload (same shape as your previous code)
   return {
     jobId,
     userId,
