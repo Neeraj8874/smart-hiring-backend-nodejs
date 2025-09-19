@@ -259,7 +259,6 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
       sourceApp: 'Smart-Hiring',
       access: { type: 'OpenForAll' }, // or "ByInvitation"
       scheduleType: 'AlwaysOn',
-      // optional webhooks:
       ...(process.env.METTL_HOOK_START ? { testStartNotificationUrl: process.env.METTL_HOOK_START } : {}),
       ...(process.env.METTL_HOOK_FINISH ? { testFinishNotificationUrl: process.env.METTL_HOOK_FINISH } : {}),
       ...(process.env.METTL_HOOK_GRADED ? { testGradedNotificationUrl: process.env.METTL_HOOK_GRADED } : {}),
@@ -283,6 +282,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     status?: string;
     scheduleAccessKey?: string;
     scheduleLink?: string;
+    mettlAssessmentId?: string | number;
   } = await scheduleResp.json().catch(() => ({} as any));
 
   if (!scheduleData?.scheduleLink || !scheduleData?.scheduleAccessKey) {
@@ -291,15 +291,74 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
 
   const { scheduleLink, scheduleAccessKey } = scheduleData;
 
-  // 6) Send email via service (keep your existing flow)
-  //    (If your Email Service reads links from DB, you could update testLink first and then call sendEmailViaService.
-  //     Keeping your original order here to minimize behavioral change.)
+  const regCandidates = candidatesToProcess.map(cj => ({
+    firstName: cj.candidate.firstName || 'Candidate',
+    lastName: cj.candidate.lastName || undefined,
+    email: cj.candidate.email,
+    extra: { candidateJobId: cj.id, jobId: jobId },
+  }));
+
+  let registeredCandidates: Array<{ email: string; encryptedLink?: string; registrationId?: string; raw?: any }> = [];
+  let registrationFailed = false;
+
+  // Attempt to register candidates in Email Service (with batching)
+  try {
+    // call the emails service endpoint that creates registrations and returns encrypted links
+    const regResp = await fetch(`${emailSvcUrl}/api/mettl/schedules-with-registrations`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        accessKey: scheduleAccessKey,
+        candidates: regCandidates,
+        batchSize: 50,
+      }),
+    });
+
+    if (!regResp.ok) {
+      const txt = await regResp.text().catch(() => '');
+      registrationFailed = true;
+      warnings.push({
+        type: 'registration_failed',
+        message: `Candidate registration failed at Email Service: HTTP ${regResp.status} ${txt}`,
+      });
+    } else {
+      const regJson = await regResp.json().catch(() => ({} as any));
+      const items = regJson?.data?.registeredCandidates ?? regJson?.registeredCandidates ?? regJson?.results ?? regJson;
+      if (!Array.isArray(items)) {
+        registrationFailed = true;
+        warnings.push({
+          type: 'registration_unexpected',
+          message: 'Email Service returned unexpected registration response shape',
+          raw: regJson,
+        });
+      } else {
+        registeredCandidates = items.map((it: any) => ({
+          email: it.email,
+          encryptedLink: it.encryptedLink || it.encryptedUrl || it.testLink || it.accessUrl || null,
+          registrationId: it.registrationId || it.registrationId || it.id || null,
+          raw: it,
+        }));
+      }
+    }
+  } catch (e) {
+    registrationFailed = true;
+    warnings.push({ type: 'registration_error', message: 'Failed to register candidates', error: (e instanceof Error ? e.message : String(e)) });
+  }
+
   try {
     const candidateIdsForEmail = candidatesToProcess.map(cj => cj.candidateId);
 
-    // 7) Update DB for each processed candidate with the scheduleLink (instead of uuid)
+    const regByEmail = new Map<string, { encryptedLink?: string | null; registrationId?: string | null }>();
+    for (const rc of registeredCandidates) {
+      if (rc.email) regByEmail.set(rc.email.toLowerCase(), { encryptedLink: rc.encryptedLink ?? null, registrationId: rc.registrationId ?? null });
+    }
+
     for (const candidateJob of candidatesToProcess) {
       try {
+        const rc = regByEmail.get((candidateJob.candidate.email || '').toLowerCase());
+        const candidateSpecificLink = rc?.encryptedLink ?? null;
+        const linkToStore = candidateSpecificLink ?? scheduleLink;
+
         // Create new status record
         const newStatus = await prisma.candidateJobStatus.create({
           data: {
@@ -310,10 +369,11 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
           },
         });
 
+        // Update candidate job (store encrypted per-candidate link if available, else schedule link)
         await prisma.candidateJob.update({
           where: { id: candidateJob.id },
           data: {
-            testLink: scheduleLink,
+            testLink: linkToStore,
             scheduleAccessKey: scheduleAccessKey,
             testSentAt: new Date(),
             currentStatusId: newStatus.id,
@@ -325,10 +385,12 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
           candidateId: candidateJob.candidateId,
           candidateName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`,
           email: candidateJob.candidate.email,
-          testLink: scheduleLink,        // <-- return the actual Mettl schedule link
+          testLink: linkToStore,
           scheduleAccessKey,
           status: 'success',
           sentAt: new Date().toISOString(),
+          registrationId: rc?.registrationId ?? null,
+          usedEncryptedLink: !!candidateSpecificLink,
         });
       } catch (candidateError) {
         console.error(`Error updating candidate ${candidateJob.candidateId}:`, candidateError);
@@ -343,10 +405,9 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     await sendEmailViaService(jobId, userId, candidateIdsForEmail);
 
   } catch (emailError) {
-    console.error('Email service failed:', emailError);
+    console.error('Email service / DB update failed:', emailError);
     throw new Error(
-      `Failed to send emails via email service: ${emailError instanceof Error ? emailError.message : 'Unknown error'
-      }`
+      `Failed to send emails via email service or update DB: ${emailError instanceof Error ? emailError.message : 'Unknown error'}`
     );
   }
 
@@ -376,7 +437,6 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     testExpiresAt: expiresAt.toISOString(),
     results,
     errors: errors.length > 0 ? errors : undefined,
-    // warnings: warnings.length > 0 ? warnings : undefined,
   };
 }
 
@@ -653,7 +713,7 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
       'pdfReport': normalized.pdfReport,
       'htmlReport': normalized.htmlReport
     }
-    
+
     const testReport = await prisma.candidateTestReport.upsert({
       where: { candidateJobId: cj.id },
       create: {
