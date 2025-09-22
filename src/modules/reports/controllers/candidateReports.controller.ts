@@ -363,8 +363,12 @@ export const getAllCandidates = async (req: Request, res: Response) => {
                     customer: {
                       select: {
                         id: true,
-                        name: true,
-                        projects: {
+                        name: true
+                      }
+                    },
+                    jobProjects: {
+                      select: {
+                        project: {
                           select: {
                             id: true,
                             name: true
@@ -539,12 +543,13 @@ export const getAllCandidates = async (req: Request, res: Response) => {
               name: cj.job.customer?.name
             },
             projects: (() => {
-              // Filter projects based on selected projectIds
-              let projectsToShow = cj.job.customer?.projects || [];
+              // Get projects assigned to this job
+              let projectsToShow = cj.job.jobProjects?.map((jp: any) => jp.project) || [];
+              // Filter projects based on selected projectIds if any filter is applied
               if (validProjectIds.length > 0) {
-                projectsToShow = cj.job.customer?.projects?.filter((project: any) => 
+                projectsToShow = projectsToShow.filter((project: any) => 
                   validProjectIds.includes(project.id)
-                ) || [];
+                );
               }
               return projectsToShow;
             })(),
@@ -794,8 +799,12 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
                 },
                 customer: {
                   select: {
-                    name: true,
-                    projects: {
+                    name: true
+                  }
+                },
+                jobProjects: {
+                  select: {
+                    project: {
                       select: {
                         id: true,
                         name: true
@@ -873,12 +882,13 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
         'Job Role': job?.jobRole?.name || '',
         'Customer': job?.customer?.name || '',
         'Projects': (() => {
-          // Filter projects based on selected projectIds
-          let projectsToShow = job?.customer?.projects || [];
+          // Get projects assigned to this job
+          let projectsToShow = job?.jobProjects?.map((jp: any) => jp.project) || [];
+          // Filter projects based on selected projectIds if any filter is applied
           if (validProjectIds.length > 0) {
-            projectsToShow = job?.customer?.projects?.filter((project: any) => 
+            projectsToShow = projectsToShow.filter((project: any) => 
               validProjectIds.includes(project.id)
-            ) || [];
+            );
           }
           return projectsToShow.map((p: any) => p.name).join(', ');
         })(),

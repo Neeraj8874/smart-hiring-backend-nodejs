@@ -48,6 +48,7 @@ export const createJob = async (req: Request, res: Response) => {
     departmentId,
     domainId,
     keyResp,
+    projectIds = [],
   } = req.body;
 
   // Validate mandatory fields
@@ -257,6 +258,16 @@ export const createJob = async (req: Request, res: Response) => {
       await prisma.jobSkill.createMany({ data: skillsData });
     }
 
+    // Step 4.5: Create jobProjects if provided
+    if (Array.isArray(projectIds) && projectIds.length > 0) {
+      const projectData = projectIds.map((projectId: string) => ({
+        jobId: job.id,
+        projectId: projectId,
+      }));
+      
+      await prisma.jobProject.createMany({ data: projectData });
+    }
+
     // Step 5: Create jobDetails if provided
     if (jobDetails) {
       const { minSalary, maxSalary, minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
@@ -326,6 +337,16 @@ export const createJob = async (req: Request, res: Response) => {
                 benefitsPerks: true
               }
             } as any
+          }
+        },
+        jobProjects: {
+          select: {
+            project: {
+              select: {
+                id: true,
+                name: true
+              }
+            }
           }
         }
       },
@@ -558,6 +579,16 @@ export const getAllJobs = async (req: Request, res: Response) => {
           skill: true,
           skillLevel: true, // assuming "level" is the field for SkillLevel relation
         },
+      },
+      jobProjects: {
+        select: {
+          project: {
+            select: {
+              id: true,
+              name: true
+            }
+          }
+        }
       },
     };
 
@@ -1272,6 +1303,16 @@ interface GetJobsRequest {
             status: true,
           },
         },
+        jobProjects: {
+          select: {
+            project: {
+              select: {
+                id: true,
+                name: true
+              }
+            }
+          }
+        },
       };
 
       const filteredJobIds = (
@@ -1662,6 +1703,16 @@ export const getJobById = async (req: Request, res: Response) => {
             createdAt: 'desc'
           },
           take: 10 // Limit to last 10 status changes
+        },
+        jobProjects: {
+          select: {
+            project: {
+              select: {
+                id: true,
+                name: true
+              }
+            }
+          }
         }
       }
     });
@@ -1700,6 +1751,7 @@ export const updateJob = async (req: Request, res: Response) => {
     departmentId,
     domainId,
     keyResp,
+    projectIds,
   } = req.body;
 
   if (!jobId) {
@@ -2004,9 +2056,37 @@ export const updateJob = async (req: Request, res: Response) => {
               }
             } as any
           }
+        },
+        jobProjects: {
+          select: {
+            project: {
+              select: {
+                id: true,
+                name: true
+              }
+            }
+          }
         }
       },
     });
+
+    // Update jobProjects if provided
+    if (projectIds !== undefined) {
+      // Delete existing jobProjects
+      await prisma.jobProject.deleteMany({
+        where: { jobId: jobId }
+      });
+      
+      // Create new jobProjects if projectIds array is not empty
+      if (Array.isArray(projectIds) && projectIds.length > 0) {
+        const projectData = projectIds.map((projectId: string) => ({
+          jobId: jobId,
+          projectId: projectId,
+        }));
+        
+        await prisma.jobProject.createMany({ data: projectData });
+      }
+    }
 
      successResponse(res, updatedJob, {}, 'Job updated successfully', HTTP_STATUS.OK);
      return
@@ -2148,6 +2228,7 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       seniorityLevelId,
       totalPositions,
       departmentId,
+      projectIds = [],
       domainId,
       keyResp,
     } = req.body;
@@ -2359,6 +2440,16 @@ export const createJobWithJD = async (req: Request, res: Response) => {
       await prisma.jobSkill.createMany({ data: skillsData });
     }
 
+    // Step 5.5: Create jobProjects if provided
+    if (Array.isArray(projectIds) && projectIds.length > 0) {
+      const projectData = projectIds.map((projectId: string) => ({
+        jobId: job.id,
+        projectId: projectId,
+      }));
+      
+      await prisma.jobProject.createMany({ data: projectData });
+    }
+
     // Step 6: Create jobDetails if provided
     if (jobDetails) {
       const { minSalary, maxSalary, minQualificationIds = [], benefitsPerksIds = [] } = jobDetails;
@@ -2385,19 +2476,15 @@ export const createJobWithJD = async (req: Request, res: Response) => {
         await prisma.jobDetailQualification.createMany({ data: qualificationsData });
       }
 
-      // Handle benefits perks - store as array in jobDetails for now
-      // Note: This requires schema update to support multiple benefits
+      // Handle benefits perks - create many-to-many relationships
       if (benefitsPerksIds && benefitsPerksIds.length > 0) {
-        // Validate all benefitsPerksIds exist
-        for (const benefitsPerksId of benefitsPerksIds) {
-          const benefitsPerks = await prisma.benefitsPerks.findUnique({
-            where: { id: benefitsPerksId }
-          });
-          if (!benefitsPerks) {
-            throw new Error(`BenefitsPerks with id ${benefitsPerksId} does not exist`);
-          }
-        }
+        // Create JobDetailBenefitsPerks junction records
+        const benefitsPerksData = benefitsPerksIds.map((benefitsPerksId: string) => ({
+          jobDetailId: jobDetail.id,
+          benefitsPerksId: benefitsPerksId,
+        }));
         
+        await (prisma as any).jobDetailBenefitsPerks.createMany({ data: benefitsPerksData });
       }
     }
 
@@ -2532,6 +2619,21 @@ export const createJobWithJD = async (req: Request, res: Response) => {
               include: {
                 qualification: true
               }
+            },
+            jobDetailBenefitsPerks: {
+              include: {
+                benefitsPerks: true
+              }
+            } as any
+          }
+        },
+        jobProjects: {
+          select: {
+            project: {
+              select: {
+                id: true,
+                name: true
+              }
             }
           }
         }
@@ -2575,6 +2677,7 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       departmentId,
       domainId,
       keyResp,
+      projectIds,
     } = req.body;
 
     // Validate job ID
@@ -2864,6 +2967,24 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
       data: updateData,
     });
 
+    // Update jobProjects if provided
+    if (projectIds !== undefined) {
+      // Delete existing jobProjects
+      await prisma.jobProject.deleteMany({
+        where: { jobId: jobId }
+      });
+      
+      // Create new jobProjects if projectIds array is not empty
+      if (Array.isArray(projectIds) && projectIds.length > 0) {
+        const projectData = projectIds.map((projectId: string) => ({
+          jobId: jobId,
+          projectId: projectId,
+        }));
+        
+        await prisma.jobProject.createMany({ data: projectData });
+      }
+    }
+
     // Generate JD if requested
     let jdUrl = null;
     let aiJobDescription = null;
@@ -3051,6 +3172,16 @@ export const updateJobWithJD = async (req: Request, res: Response) => {
             createdAt: 'desc'
           },
           take: 10
+        },
+        jobProjects: {
+          select: {
+            project: {
+              select: {
+                id: true,
+                name: true
+              }
+            }
+          }
         }
       },
     });

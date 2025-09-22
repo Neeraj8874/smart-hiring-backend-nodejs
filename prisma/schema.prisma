@@ -305,6 +305,7 @@ model Job {
   jobType            JobType           @relation(fields: [jobTypeId], references: [id])
   seniorityLevel     SeniorityLevel?   @relation(fields: [seniorityLevelId], references: [id])
   workingCondition   WorkingCondition? @relation(fields: [workingConditionId], references: [id])
+  jobProjects        JobProject[]
 
   @@index([jobRoleId])
   @@index([countryId])
@@ -485,10 +486,28 @@ model Project {
   customerId  String   @map("customer_id")
   description String?
   customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  jobProjects JobProject[]
 
   @@unique([customerId, name], name: "customer_project_unique")
   @@index([customerId])
   @@map("projects")
+}
+
+model JobProject {
+  id        String   @id @default(uuid())
+  jobId     String   @map("job_id")
+  projectId String   @map("project_id")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  @@unique([jobId, projectId], name: "job_project_unique")
+  @@index([jobId])
+  @@index([projectId])
+  @@map("job_projects")
 }
 
 model EmploymentType {
