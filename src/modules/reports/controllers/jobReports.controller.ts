@@ -44,7 +44,6 @@ export const getJobReports = async (req: Request, res: Response) => {
       statuses = [],
       countryIds = [],
       employmentTypeIds = [],
-      workingConditionIds = [],
       qualificationIds = [],
       skillIds = [],
       skillLevelIds = [],
@@ -82,7 +81,6 @@ export const getJobReports = async (req: Request, res: Response) => {
             { country: { name: { contains: searchTerm, mode: 'insensitive' } } },
             { customer: { name: { contains: searchTerm, mode: 'insensitive' } } },
             { employmentType: { name: { contains: searchTerm, mode: 'insensitive' } } },
-            { workingCondition: { name: { contains: searchTerm, mode: 'insensitive' } } },
             // Search through customer projects
         {
           customer: {
@@ -134,7 +132,6 @@ export const getJobReports = async (req: Request, res: Response) => {
       { field: 'customerId', values: customerIds },
       { field: 'countryId', values: countryIds },
       { field: 'employmentTypeId', values: employmentTypeIds },
-      { field: 'workingConditionId', values: workingConditionIds }
     ];
 
     arrayFilters.forEach(({ field, values }) => {
@@ -333,12 +330,6 @@ export const getJobReports = async (req: Request, res: Response) => {
               name: true
             }
           },
-          workingCondition: {
-            select: {
-              id: true,
-              name: true
-            }
-          },
           currentStatus: {
             select: {
               id: true,
@@ -464,7 +455,6 @@ export const getJobReports = async (req: Request, res: Response) => {
           return projectsToShow;
         })(),
         employmentType: job.employmentType,
-        workingCondition: job.workingCondition,
         currentStatus: job.currentStatus,
       
       // Details

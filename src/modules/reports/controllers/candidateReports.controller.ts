@@ -96,7 +96,6 @@ export const getAllCandidates = async (req: Request, res: Response) => {
                     { country: { name: { contains: searchTerm, mode: 'insensitive' } } },
                     { customer: { name: { contains: searchTerm, mode: 'insensitive' } } },
                     { employmentType: { name: { contains: searchTerm, mode: 'insensitive' } } },
-                    { workingCondition: { name: { contains: searchTerm, mode: 'insensitive' } } }
                   ]
                 }
               }
@@ -396,12 +395,6 @@ export const getAllCandidates = async (req: Request, res: Response) => {
                         name: true
                       }
                     },
-                    workingCondition: {
-                      select: {
-                        id: true,
-                        name: true
-                      }
-                    },
                     currentStatus: {
                       select: {
                         status: true
@@ -556,12 +549,10 @@ export const getAllCandidates = async (req: Request, res: Response) => {
             jobType: cj.job.jobType,
             country: cj.job.country,
             employmentType: cj.job.employmentType,
-            workingCondition: cj.job.workingCondition,
             currentStatus: cj.job.currentStatus,
             salary: cj.job.jobDetails ? {
               minSalary: cj.job.jobDetails.minSalary,
               maxSalary: cj.job.jobDetails.maxSalary,
-              workingConditionNote: cj.job.jobDetails.workingConditionNote
             } : null
           },
           
@@ -683,7 +674,6 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
                     { country: { name: { contains: searchTerm, mode: 'insensitive' } } },
                     { customer: { name: { contains: searchTerm, mode: 'insensitive' } } },
                     { employmentType: { name: { contains: searchTerm, mode: 'insensitive' } } },
-                    { workingCondition: { name: { contains: searchTerm, mode: 'insensitive' } } }
                   ]
                 }
               }
@@ -829,11 +819,6 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
                     name: true
                   }
                 },
-                workingCondition: {
-                  select: {
-                    name: true
-                  }
-                },
                 currentStatus: {
                   select: {
                     status: true
@@ -895,7 +880,6 @@ export const exportCandidateCsv = async (req: Request, res: Response) => {
         'Work Type': job?.jobType?.name || '',
         'Country': job?.country?.name || '',
         'Employment Type': job?.employmentType?.name || '',
-        'Working Condition': job?.workingCondition?.name || '',
         'Min Salary': job?.jobDetails?.minSalary || '',
         'Max Salary': job?.jobDetails?.maxSalary || '',
         'Currency': job?.country?.currency || '',

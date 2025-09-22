@@ -279,7 +279,6 @@ model Job {
   isActive           Boolean           @default(true) @map("is_active")
   isTestRequired     Boolean           @default(true) @map("is_test_required")
   employmentTypeId   String?           @map("employment_type_id")
-  workingConditionId String?           @map("working_condition_id")
   createdAt          DateTime          @default(now()) @map("created_at")
   updatedAt          DateTime          @updatedAt @map("updated_at")
   deletedAt          DateTime?         @map("deleted_at")
@@ -305,7 +304,6 @@ model Job {
   jobRole            JobRole           @relation(fields: [jobRoleId], references: [id])
   jobType            JobType           @relation(fields: [jobTypeId], references: [id])
   seniorityLevel     SeniorityLevel?   @relation(fields: [seniorityLevelId], references: [id])
-  workingCondition   WorkingCondition? @relation(fields: [workingConditionId], references: [id])
 
   @@index([jobRoleId])
   @@index([countryId])
@@ -520,16 +518,6 @@ model EmploymentType {
   @@map("employment_types")
 }
 
-model WorkingCondition {
-  id        String   @id @default(uuid())
-  name      String   @unique
-  isActive  Boolean  @default(true) @map("is_active")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  jobs      Job[]
-
-  @@map("working_conditions")
-}
 
 model SeniorityLevel {
   id          String   @id @default(uuid())
