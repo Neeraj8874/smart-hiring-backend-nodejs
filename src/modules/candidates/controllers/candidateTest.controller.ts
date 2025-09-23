@@ -295,7 +295,7 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
       batchSize: 50,
     }),
   });
-
+  
   if (!combinedResp.ok) {
     const txt = await combinedResp.text().catch(() => '');
     throw new Error(`Failed to create schedule+registrations via Email Service: HTTP ${combinedResp.status} ${txt}`);
