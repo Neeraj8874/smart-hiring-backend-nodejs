@@ -182,7 +182,6 @@ export const sendTestLinksToMultipleCandidates = async (req: Request, res: Respo
 export async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Date) {
   const { jobId, userId, candidateIds } = jobRequest;
 
-  // 1) basic validations & job fetch
   const job = await prisma.job.findFirst({
     where: { id: jobId, isActive: true },
     include: { jobRole: true, customer: true, currentStatus: true },
@@ -194,7 +193,6 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
   const user = await prisma.user.findFirst({ where: { id: userId, isActive: true } });
   if (!user) throw new Error('User not found or inactive');
 
-  // 2) candidateJobs fetch
   const candidateJobs = await prisma.candidateJob.findMany({
     where: {
       jobId,
@@ -228,7 +226,6 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
     throw new Error('All specified candidates already have tests assigned or completed');
   }
 
-  // prepare result containers
   const results: any[] = [];
   const errors: any[] = [];
   const warnings: any[] = [];
@@ -257,7 +254,6 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
     });
   }
 
-  // 3) find mapped assessment for this job role
   const mapping = await prisma.jobRoleAssessmentMapping.findUnique({
     where: { jobRoleId: job.jobRoleId },
   });
@@ -265,11 +261,9 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
     throw new Error('No Mettl assessment mapping found for this job role');
   }
 
-  // 4) call Email Service combined endpoint: create schedule + register candidates
   const emailSvcUrl = process.env.EMAIL_SVC_URL;
   if (!emailSvcUrl) throw new Error('EMAIL_SVC_URL is not configured');
 
-  // Build candidate registration payload rows (extra.Reference Id = candidateJob.id)
   const regCandidates = candidatesToProcess.map(cj => ({
     firstName: cj.candidate.firstName || 'Candidate',
     lastName: cj.candidate.lastName || undefined,
@@ -278,7 +272,6 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
     extra: { candidateJobId: cj.id, jobId: jobId },
   }));
 
-  // Call the Email Service single endpoint which must: create schedule, register candidates, and return registeredCandidates
   const combinedResp = await fetch(`${emailSvcUrl}/api/mettl/schedules-with-registrations`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -287,7 +280,7 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
       scheduleOptions: {
         name: `JOB-${job.jobId ?? job.id}-${Date.now()}`,
         sourceApp: process.env.METTL_SOURCE_APP || 'Smart-Hiring',
-        access: { type: 'ByInvitation' }, // ByInvitation recommended for per-candidate links
+        access: { type: 'ByInvitation', isCandidateCrfPrefilled: true },
         scheduleType: 'AlwaysOn',
         ...(process.env.METTL_HOOK_START ? { testStartNotificationUrl: process.env.METTL_HOOK_START } : {}),
         ...(process.env.METTL_HOOK_FINISH ? { testFinishNotificationUrl: process.env.METTL_HOOK_FINISH } : {}),
@@ -306,18 +299,15 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
   const combinedJson = await combinedResp.json().catch(() => ({} as any));
   const combinedData = combinedJson?.data ?? combinedJson;
 
-  // Expected fields in response
   const scheduleAccessKey = combinedData?.scheduleAccessKey ?? combinedData?.accessKey ?? null;
   const scheduleLink = combinedData?.scheduleLink ?? combinedData?.accessUrl ?? null;
   const registeredItems: any[] = combinedData?.registeredCandidates ?? combinedData?.registered ?? combinedData?.results ?? [];
 
   if (!scheduleAccessKey || !scheduleLink) {
-    // Not fatal if email service returns partial result — surface error
     throw new Error(`Email Service did not return scheduleAccessKey/scheduleLink; response: ${JSON.stringify(combinedData).slice(0, 600)}`);
   }
 
   if (!Array.isArray(registeredItems) || registeredItems.length === 0) {
-    // warn and fall back to schedule link for everyone if no per-candidate links were returned
     warnings.push({
       type: 'no_registrations',
       message: 'No registeredCandidates returned by Email Service; falling back to scheduleLink for all candidates',
