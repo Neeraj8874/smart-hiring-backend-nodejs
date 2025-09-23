@@ -182,6 +182,7 @@ export const sendTestLinksToMultipleCandidates = async (req: Request, res: Respo
 export async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Date) {
   const { jobId, userId, candidateIds } = jobRequest;
 
+  // 1) basic validations & job fetch
   const job = await prisma.job.findFirst({
     where: { id: jobId, isActive: true },
     include: { jobRole: true, customer: true, currentStatus: true },
@@ -193,6 +194,7 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
   const user = await prisma.user.findFirst({ where: { id: userId, isActive: true } });
   if (!user) throw new Error('User not found or inactive');
 
+  // 2) candidateJobs fetch
   const candidateJobs = await prisma.candidateJob.findMany({
     where: {
       jobId,
@@ -226,6 +228,7 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
     throw new Error('All specified candidates already have tests assigned or completed');
   }
 
+  // prepare result containers
   const results: any[] = [];
   const errors: any[] = [];
   const warnings: any[] = [];
@@ -254,6 +257,7 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
     });
   }
 
+  // 3) find mapped assessment for this job role
   const mapping = await prisma.jobRoleAssessmentMapping.findUnique({
     where: { jobRoleId: job.jobRoleId },
   });
@@ -261,6 +265,7 @@ export async function processSingleJobRequest(jobRequest: JobTestRequest, expire
     throw new Error('No Mettl assessment mapping found for this job role');
   }
 
+  // 4) call Email Service combined endpoint: create schedule + register candidates
   const emailSvcUrl = process.env.EMAIL_SVC_URL;
   if (!emailSvcUrl) throw new Error('EMAIL_SVC_URL is not configured');
 
