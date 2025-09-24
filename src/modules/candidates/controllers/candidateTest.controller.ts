@@ -204,7 +204,6 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
       !['TEST_SENT', 'TEST_COMPLETED', 'TEST_IN_PROGRESS'].includes(cj.currentStatus?.status || 'APPLIED')
   );
   
-  console.log(candidatesToProcess)
   
   if (candidatesToProcess.length === 0) {
     throw new Error('All specified candidates already have tests assigned or completed');
@@ -213,7 +212,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
   const results: any[] = [];
   const errors: any[] = [];
   const warnings: any[] = [];
-
+  
   if (candidatesWithExistingTests.length > 0) {
     warnings.push({
       type: 'existing_tests',
@@ -249,13 +248,23 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
 
   const emailSvcUrl = process.env.EMAIL_SVC_URL;
   if (!emailSvcUrl) throw new Error('EMAIL_SVC_URL is not configured');
+  
+  type CandidateSchedule = {
+    name: string;
+    email: string;
+  };
+
+  const candidatesToSchedule: CandidateSchedule[] = candidatesToProcess.map((item) => ({
+    name: `${item.candidate.firstName} ${item.candidate.lastName}`,
+    email: item.candidate.email,
+  }));
 
   const schedulePayload = {
     assessmentId: mapping.mettlAssessmentId,
     schedule: {
       name: `JOB-${job.jobId ?? job.id}-${Date.now()}`,
       sourceApp: 'Smart-Hiring',
-      access: { type: 'ByInvitation', isCandidateCrfPrefilled: true },
+      access: { type: 'ByInvitation', isCandidateCrfPrefilled: true, candidates: candidatesToSchedule },
       scheduleType: 'AlwaysOn',
       // optional webhooks:
       ...(process.env.METTL_HOOK_START ? { testStartNotificationUrl: process.env.METTL_HOOK_START } : {}),
