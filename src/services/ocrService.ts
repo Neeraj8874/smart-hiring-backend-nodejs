@@ -152,6 +152,54 @@ const extractSkills = (text: string): string[] => {
 const extractName = (text: string): string | undefined => {
   const lines = text.split('\n').map(l => l.trim()).filter(l => l);
   
+  // Strategy 0: Look for names in the very first line (highest priority)
+  if (lines.length > 0) {
+    const firstLine = lines[0];
+    // Skip lines that are clearly not names
+    if (!(
+      firstLine.includes('@') || // email
+      firstLine.match(/\d{3,}/) || // phone numbers or long numbers
+      firstLine.toLowerCase().includes('resume') ||
+      firstLine.toLowerCase().includes('curriculum') ||
+      firstLine.toLowerCase().includes('cv') ||
+      firstLine.length < 2 ||
+      firstLine.length > 50 ||
+      firstLine.includes('http') ||
+      firstLine.includes('www.') ||
+      firstLine.toLowerCase().includes('objective') ||
+      firstLine.toLowerCase().includes('summary') ||
+      firstLine.toLowerCase().includes('profile') ||
+      firstLine.toLowerCase().includes('software engineer') ||
+      firstLine.toLowerCase().includes('developer') ||
+      firstLine.toLowerCase().includes('engineer')
+    )) {
+      // Check if it looks like a name (2-4 words, proper case)
+      const words = firstLine.split(/\s+/).filter(w => w.length > 0);
+      if (
+        words.length >= 2 && 
+        words.length <= 4 && 
+        words.every(word => /^[A-Za-z'.-]+$/.test(word)) &&
+        words.some(word => word[0] === word[0].toUpperCase()) // At least one capitalized word
+      ) {
+        // Additional check: make sure it's not a job title
+        const lowerLine = firstLine.toLowerCase();
+        const isJobTitle = [
+          'software engineer', 'software developer', 'senior software engineer', 'senior developer',
+          'full stack developer', 'frontend developer', 'backend developer', 'web developer',
+          'mobile developer', 'ios developer', 'android developer', 'data scientist',
+          'data analyst', 'machine learning engineer', 'ai engineer', 'devops engineer',
+          'cloud engineer', 'system administrator', 'database administrator', 'qa engineer',
+          'test engineer', 'quality assurance', 'product manager', 'project manager',
+          'technical lead', 'team lead', 'architect', 'consultant', 'freelancer'
+        ].some(title => lowerLine.includes(title));
+        
+        if (!isJobTitle) {
+          return firstLine;
+        }
+      }
+    }
+  }
+
   // Strategy 1: Look for names in the first few lines (traditional approach)
   for (let i = 0; i < Math.min(8, lines.length); i++) {
     const line = lines[i];
@@ -169,7 +217,10 @@ const extractName = (text: string): string | undefined => {
       line.includes('www.') ||
       line.toLowerCase().includes('objective') ||
       line.toLowerCase().includes('summary') ||
-      line.toLowerCase().includes('profile')
+      line.toLowerCase().includes('profile') ||
+      line.toLowerCase().includes('software engineer') ||
+      line.toLowerCase().includes('developer') ||
+      line.toLowerCase().includes('engineer')
     ) {
       continue;
     }
@@ -182,7 +233,21 @@ const extractName = (text: string): string | undefined => {
       words.every(word => /^[A-Za-z'.-]+$/.test(word)) &&
       words.some(word => word[0] === word[0].toUpperCase()) // At least one capitalized word
     ) {
-      return line;
+      // Additional check: make sure it's not a job title
+      const lowerLine = line.toLowerCase();
+      const isJobTitle = [
+        'software engineer', 'software developer', 'senior software engineer', 'senior developer',
+        'full stack developer', 'frontend developer', 'backend developer', 'web developer',
+        'mobile developer', 'ios developer', 'android developer', 'data scientist',
+        'data analyst', 'machine learning engineer', 'ai engineer', 'devops engineer',
+        'cloud engineer', 'system administrator', 'database administrator', 'qa engineer',
+        'test engineer', 'quality assurance', 'product manager', 'project manager',
+        'technical lead', 'team lead', 'architect', 'consultant', 'freelancer'
+      ].some(title => lowerLine.includes(title));
+      
+      if (!isJobTitle) {
+        return line;
+      }
     }
   }
   
@@ -313,21 +378,111 @@ const extractName = (text: string): string | undefined => {
     else if (words.length === 3) score += 2;
     else if (words.length === 1) score += 1;
     
-    // Position scoring (names at the beginning get higher scores)
+    // Position scoring (names at the beginning get much higher scores)
     const nameIndex = text.indexOf(name);
     const textLength = text.length;
-    const positionScore = Math.max(0, 5 - (nameIndex / textLength) * 5);
+    const positionScore = Math.max(0, 15 - (nameIndex / textLength) * 15); // Increased weight even more
     score += positionScore;
+    
+    // Header section bonus (first 20% of document)
+    const headerThreshold = textLength * 0.2;
+    if (nameIndex < headerThreshold) {
+      score += 8; // Increased bonus for header names
+    }
+    
+    // First line bonus (highest priority)
+    const firstLine = text.split('\n')[0];
+    if (firstLine.includes(name)) {
+      score += 10; // Very high bonus for first line
+    }
     
     // Capitalization scoring
     if (words.every(word => word[0] === word[0].toUpperCase())) score += 2;
     
-    // Avoid common false positives
+    // Name pattern scoring (prefer traditional name patterns)
+    if (words.length === 2 && words.every(word => /^[A-Z][a-z]+$/.test(word))) {
+      score += 3; // Bonus for FirstName LastName pattern
+    }
+    
+    // Penalize technical terms and common false positives
     const lowerName = name.toLowerCase();
+    const technicalTerms = [
+      'kafka', 'react', 'spring', 'boot', 'java', 'javascript', 'python', 'node',
+      'angular', 'vue', 'express', 'mysql', 'mongodb', 'postgres', 'aws', 'docker',
+      'kubernetes', 'jenkins', 'git', 'github', 'gitlab', 'jira', 'maven', 'gradle',
+      'html', 'css', 'bootstrap', 'jquery', 'typescript', 'php', 'ruby', 'go',
+      'swift', 'kotlin', 'scala', 'rust', 'c++', 'c#', 'dotnet', 'django', 'flask',
+      'laravel', 'symfony', 'rails', 'express', 'hibernate', 'jpa', 'jdbc', 'jwt',
+      'oauth', 'rest', 'api', 'graphql', 'microservices', 'agile', 'scrum', 'devops'
+    ];
+    
+    // Penalize job titles and professional terms
+    const jobTitles = [
+      'software engineer', 'software developer', 'senior software engineer', 'senior developer',
+      'full stack developer', 'frontend developer', 'backend developer', 'web developer',
+      'mobile developer', 'ios developer', 'android developer', 'data scientist',
+      'data analyst', 'machine learning engineer', 'ai engineer', 'devops engineer',
+      'cloud engineer', 'system administrator', 'database administrator', 'qa engineer',
+      'test engineer', 'quality assurance', 'product manager', 'project manager',
+      'technical lead', 'team lead', 'architect', 'consultant', 'freelancer',
+      'intern', 'internship', 'trainee', 'junior', 'senior', 'lead', 'principal',
+      'director', 'manager', 'coordinator', 'specialist', 'analyst', 'consultant'
+    ];
+    
+    technicalTerms.forEach(term => {
+      if (lowerName.includes(term)) {
+        score -= 10; // Heavy penalty for technical terms
+      }
+    });
+    
+    // Heavy penalty for job titles
+    jobTitles.forEach(title => {
+      if (lowerName.includes(title)) {
+        score -= 15; // Very heavy penalty for job titles
+      }
+    });
+    
+    // Penalize common false positives
     if (lowerName.includes('university') || lowerName.includes('college') || 
-        lowerName.includes('company') || lowerName.includes('corporation')) {
+        lowerName.includes('company') || lowerName.includes('corporation') ||
+        lowerName.includes('inc') || lowerName.includes('ltd') ||
+        lowerName.includes('corp') || lowerName.includes('llc')) {
       score -= 5;
     }
+    
+    // Penalize names that appear in skills/technical sections
+    const skillsKeywords = ['skills', 'frameworks', 'languages', 'databases', 'tools', 'technologies'];
+    const nameContext = text.substring(Math.max(0, nameIndex - 100), nameIndex + 100).toLowerCase();
+    skillsKeywords.forEach(keyword => {
+      if (nameContext.includes(keyword)) {
+        score -= 8; // Penalty for appearing near skills sections
+      }
+    });
+    
+    // Heavy penalty for names that appear near contact information (LinkedIn, GitHub, etc.)
+    const contactKeywords = ['linkedin', 'github', 'portfolio', 'website', 'email', 'phone', 'contact', 'address'];
+    contactKeywords.forEach(keyword => {
+      if (nameContext.includes(keyword)) {
+        score -= 12; // Heavy penalty for appearing near contact info
+      }
+    });
+    
+    // Extra heavy penalty for names appearing after contact icons or labels
+    const contactIcons = ['@', '📧', '📱', '🔗', '💼', '🌐'];
+    contactIcons.forEach(icon => {
+      if (nameContext.includes(icon)) {
+        score -= 15; // Very heavy penalty for appearing after contact icons
+      }
+    });
+    
+    // Extra heavy penalty for names that appear after contact labels
+    const contactLabels = ['linkedin:', 'github:', 'portfolio:', 'website:', 'email:', 'phone:'];
+    contactLabels.forEach(label => {
+      if (nameContext.includes(label)) {
+        score -= 20; // Very heavy penalty for appearing after contact labels
+      }
+    });
+    
     
     return { name, score };
   });
@@ -349,15 +504,46 @@ const extractName = (text: string): string | undefined => {
   ];
   
   const fallbackNames: string[] = [];
+  const technicalTerms = [
+    'kafka', 'react', 'spring', 'boot', 'java', 'javascript', 'python', 'node',
+    'angular', 'vue', 'express', 'mysql', 'mongodb', 'postgres', 'aws', 'docker',
+    'kubernetes', 'jenkins', 'git', 'github', 'gitlab', 'jira', 'maven', 'gradle',
+    'html', 'css', 'bootstrap', 'jquery', 'typescript', 'php', 'ruby', 'go',
+    'swift', 'kotlin', 'scala', 'rust', 'c++', 'c#', 'dotnet', 'django', 'flask',
+    'laravel', 'symfony', 'rails', 'express', 'hibernate', 'jpa', 'jdbc', 'jwt',
+    'oauth', 'rest', 'api', 'graphql', 'microservices', 'agile', 'scrum', 'devops',
+    'university', 'college', 'company', 'corporation', 'inc', 'ltd', 'corp', 'llc'
+  ];
+  
+  const jobTitles = [
+    'software engineer', 'software developer', 'senior software engineer', 'senior developer',
+    'full stack developer', 'frontend developer', 'backend developer', 'web developer',
+    'mobile developer', 'ios developer', 'android developer', 'data scientist',
+    'data analyst', 'machine learning engineer', 'ai engineer', 'devops engineer',
+    'cloud engineer', 'system administrator', 'database administrator', 'qa engineer',
+    'test engineer', 'quality assurance', 'product manager', 'project manager',
+    'technical lead', 'team lead', 'architect', 'consultant', 'freelancer',
+    'intern', 'internship', 'trainee', 'junior', 'senior', 'lead', 'principal',
+    'director', 'manager', 'coordinator', 'specialist', 'analyst', 'consultant'
+  ];
+  
   fallbackPatterns.forEach(pattern => {
     const matches = text.match(pattern);
     if (matches) {
       matches.forEach(match => {
         const cleanMatch = match.trim();
+        const lowerMatch = cleanMatch.toLowerCase();
+        
+        // Check if it's a technical term or job title
+        const isTechnicalTerm = technicalTerms.some(term => lowerMatch.includes(term));
+        const isJobTitle = jobTitles.some(title => lowerMatch.includes(title));
+        
         if (cleanMatch && 
             cleanMatch.length > 2 && 
             cleanMatch.length < 30 &&
             !cleanMatch.match(/\d/) && // No numbers
+            !isTechnicalTerm && // Not a technical term
+            !isJobTitle && // Not a job title
             !cleanMatch.toLowerCase().includes('email') &&
             !cleanMatch.toLowerCase().includes('phone') &&
             !cleanMatch.toLowerCase().includes('address') &&
@@ -384,9 +570,34 @@ const extractName = (text: string): string | undefined => {
     }
   });
   
-  // If we found any fallback names, return the first one
+  // Score fallback names and return the best one
   if (fallbackNames.length > 0) {
-    return fallbackNames[0];
+    const scoredFallbackNames = fallbackNames.map(name => {
+      let score = 0;
+      const nameIndex = text.indexOf(name);
+      const textLength = text.length;
+      
+      // Position scoring (prefer names at the beginning)
+      const positionScore = Math.max(0, 10 - (nameIndex / textLength) * 10);
+      score += positionScore;
+      
+      // Header section bonus
+      const headerThreshold = textLength * 0.2;
+      if (nameIndex < headerThreshold) {
+        score += 5;
+      }
+      
+      // First line bonus
+      const firstLine = text.split('\n')[0];
+      if (firstLine.includes(name)) {
+        score += 5;
+      }
+      
+      return { name, score };
+    });
+    
+    scoredFallbackNames.sort((a, b) => b.score - a.score);
+    return scoredFallbackNames[0].name;
   }
   
   return undefined;
@@ -511,11 +722,11 @@ export const parseFileWithOCR = async (filePath: string): Promise<ResumeFields> 
       };
     }
 
-    // console.log(`✅ Successfully parsed ${path.basename(filePath)}`);
-    // console.log(`   - Name: ${extractedData.name || 'Not found'}`);
-    // console.log(`   - Email: ${extractedData.email || 'Not found'}`);
-    // console.log(`   - Phone: ${extractedData.phone || 'Not found'}`);
-    // console.log(`   - Skills: ${extractedData.skills.length} found`);
+    console.log(`✅ Successfully parsed ${path.basename(filePath)}`);
+    console.log(`   - Name: ${extractedData.name || 'Not found'}`);
+    console.log(`   - Email: ${extractedData.email || 'Not found'}`);
+    console.log(`   - Phone: ${extractedData.phone || 'Not found'}`);
+    console.log(`   - Skills: ${extractedData.skills.length} found`);
 
     return {
       data: extractedData,
