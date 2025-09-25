@@ -152,8 +152,8 @@ const extractSkills = (text: string): string[] => {
 const extractName = (text: string): string | undefined => {
   const lines = text.split('\n').map(l => l.trim()).filter(l => l);
   
-  // Try first few lines for name
-  for (let i = 0; i < Math.min(5, lines.length); i++) {
+  // Strategy 1: Look for names in the first few lines (traditional approach)
+  for (let i = 0; i < Math.min(8, lines.length); i++) {
     const line = lines[i];
     
     // Skip lines that are clearly not names
@@ -166,7 +166,10 @@ const extractName = (text: string): string | undefined => {
       line.length < 2 ||
       line.length > 50 ||
       line.includes('http') ||
-      line.includes('www.')
+      line.includes('www.') ||
+      line.toLowerCase().includes('objective') ||
+      line.toLowerCase().includes('summary') ||
+      line.toLowerCase().includes('profile')
     ) {
       continue;
     }
@@ -181,6 +184,209 @@ const extractName = (text: string): string | undefined => {
     ) {
       return line;
     }
+  }
+  
+  // Strategy 2: Look for names throughout the document using pattern matching
+  const namePatterns = [
+    // Pattern: FirstName LastName (most common)
+    /\b[A-Z][a-z]+ [A-Z][a-z]+\b/g,
+    // Pattern: FirstName MiddleName LastName
+    /\b[A-Z][a-z]+ [A-Z][a-z]+ [A-Z][a-z]+\b/g,
+    // Pattern: FirstName M. LastName (with middle initial)
+    /\b[A-Z][a-z]+ [A-Z]\. [A-Z][a-z]+\b/g,
+    // Pattern: F. LastName (with first initial)
+    /\b[A-Z]\. [A-Z][a-z]+\b/g,
+    // Pattern: LastName, FirstName (comma separated)
+    /\b[A-Z][a-z]+, [A-Z][a-z]+\b/g
+  ];
+  
+  const potentialNames: string[] = [];
+  
+  namePatterns.forEach(pattern => {
+    const matches = text.match(pattern);
+    if (matches) {
+      potentialNames.push(...matches);
+    }
+  });
+  
+  // Filter out common false positives
+  const filteredNames = potentialNames.filter(name => {
+    const lowerName = name.toLowerCase();
+    return !(
+      lowerName.includes('email') ||
+      lowerName.includes('phone') ||
+      lowerName.includes('address') ||
+      lowerName.includes('experience') ||
+      lowerName.includes('education') ||
+      lowerName.includes('skills') ||
+      lowerName.includes('objective') ||
+      lowerName.includes('summary') ||
+      lowerName.includes('profile') ||
+      lowerName.includes('resume') ||
+      lowerName.includes('curriculum') ||
+      lowerName.includes('cv') ||
+      lowerName.includes('linkedin') ||
+      lowerName.includes('github') ||
+      lowerName.includes('portfolio') ||
+      lowerName.includes('website') ||
+      lowerName.includes('www') ||
+      lowerName.includes('http') ||
+      lowerName.includes('@') ||
+      lowerName.match(/\d/) || // Contains numbers
+      lowerName.length < 3 || // Too short
+      lowerName.length > 50 || // Too long
+      lowerName.split(' ').length > 4 // Too many words
+    );
+  });
+  
+  // Strategy 3: Look for names in specific sections (header, contact info)
+  const headerSection = lines.slice(0, 10).join(' ');
+  const contactSection = text.match(/(?:contact|personal|info)[\s\S]{0,200}/i)?.[0] || '';
+  
+  const sectionsToCheck = [headerSection, contactSection];
+  
+  sectionsToCheck.forEach(section => {
+    namePatterns.forEach(pattern => {
+      const matches = section.match(pattern);
+      if (matches) {
+        matches.forEach(match => {
+          const cleanMatch = match.replace(/[^\w\s.-]/g, '').trim();
+          if (cleanMatch && !filteredNames.includes(cleanMatch)) {
+            filteredNames.push(cleanMatch);
+          }
+        });
+      }
+    });
+  });
+  
+  // Strategy 4: Look for names near email addresses (common pattern)
+  const emailPattern = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
+  const emails = text.match(emailPattern) || [];
+  
+  emails.forEach(email => {
+    const emailIndex = text.indexOf(email);
+    const beforeEmail = text.substring(Math.max(0, emailIndex - 100), emailIndex);
+    const afterEmail = text.substring(emailIndex + email.length, emailIndex + email.length + 100);
+    
+    const context = beforeEmail + ' ' + afterEmail;
+    namePatterns.forEach(pattern => {
+      const matches = context.match(pattern);
+      if (matches) {
+        matches.forEach(match => {
+          const cleanMatch = match.replace(/[^\w\s.-]/g, '').trim();
+          if (cleanMatch && !filteredNames.includes(cleanMatch)) {
+            filteredNames.push(cleanMatch);
+          }
+        });
+      }
+    });
+  });
+  
+  // Strategy 5: Look for names in the first line of each major section
+  const sectionHeaders = ['experience', 'education', 'skills', 'projects', 'achievements', 'certifications'];
+  sectionHeaders.forEach(header => {
+    const headerRegex = new RegExp(`\\b${header}\\b[\\s\\S]{0,50}`, 'gi');
+    const sectionMatch = text.match(headerRegex);
+    if (sectionMatch) {
+      const sectionText = sectionMatch[0];
+      namePatterns.forEach(pattern => {
+        const matches = sectionText.match(pattern);
+        if (matches) {
+          matches.forEach(match => {
+            const cleanMatch = match.replace(/[^\w\s.-]/g, '').trim();
+            if (cleanMatch && !filteredNames.includes(cleanMatch)) {
+              filteredNames.push(cleanMatch);
+            }
+          });
+        }
+      });
+    }
+  });
+  
+  // Score and rank potential names
+  const scoredNames = filteredNames.map(name => {
+    let score = 0;
+    const words = name.split(/\s+/);
+    
+    // Length scoring (prefer 2-3 words)
+    if (words.length === 2) score += 3;
+    else if (words.length === 3) score += 2;
+    else if (words.length === 1) score += 1;
+    
+    // Position scoring (names at the beginning get higher scores)
+    const nameIndex = text.indexOf(name);
+    const textLength = text.length;
+    const positionScore = Math.max(0, 5 - (nameIndex / textLength) * 5);
+    score += positionScore;
+    
+    // Capitalization scoring
+    if (words.every(word => word[0] === word[0].toUpperCase())) score += 2;
+    
+    // Avoid common false positives
+    const lowerName = name.toLowerCase();
+    if (lowerName.includes('university') || lowerName.includes('college') || 
+        lowerName.includes('company') || lowerName.includes('corporation')) {
+      score -= 5;
+    }
+    
+    return { name, score };
+  });
+  
+  // Sort by score and return the highest scoring name
+  scoredNames.sort((a, b) => b.score - a.score);
+  
+  if (scoredNames.length > 0 && scoredNames[0].score > 0) {
+    return scoredNames[0].name;
+  }
+  
+  // Strategy 6: Fallback - Look for any capitalized words that might be names
+  // This is a last resort for very difficult cases
+  const fallbackPatterns = [
+    // Look for any sequence of 2-3 capitalized words
+    /\b[A-Z][a-z]+ [A-Z][a-z]+\b/g,
+    // Look for single capitalized words that might be names
+    /\b[A-Z][a-z]{2,}\b/g
+  ];
+  
+  const fallbackNames: string[] = [];
+  fallbackPatterns.forEach(pattern => {
+    const matches = text.match(pattern);
+    if (matches) {
+      matches.forEach(match => {
+        const cleanMatch = match.trim();
+        if (cleanMatch && 
+            cleanMatch.length > 2 && 
+            cleanMatch.length < 30 &&
+            !cleanMatch.match(/\d/) && // No numbers
+            !cleanMatch.toLowerCase().includes('email') &&
+            !cleanMatch.toLowerCase().includes('phone') &&
+            !cleanMatch.toLowerCase().includes('address') &&
+            !cleanMatch.toLowerCase().includes('experience') &&
+            !cleanMatch.toLowerCase().includes('education') &&
+            !cleanMatch.toLowerCase().includes('skills') &&
+            !cleanMatch.toLowerCase().includes('objective') &&
+            !cleanMatch.toLowerCase().includes('summary') &&
+            !cleanMatch.toLowerCase().includes('profile') &&
+            !cleanMatch.toLowerCase().includes('resume') &&
+            !cleanMatch.toLowerCase().includes('curriculum') &&
+            !cleanMatch.toLowerCase().includes('cv') &&
+            !cleanMatch.toLowerCase().includes('linkedin') &&
+            !cleanMatch.toLowerCase().includes('github') &&
+            !cleanMatch.toLowerCase().includes('portfolio') &&
+            !cleanMatch.toLowerCase().includes('website') &&
+            !cleanMatch.toLowerCase().includes('www') &&
+            !cleanMatch.toLowerCase().includes('http') &&
+            !cleanMatch.toLowerCase().includes('@') &&
+            !fallbackNames.includes(cleanMatch)) {
+          fallbackNames.push(cleanMatch);
+        }
+      });
+    }
+  });
+  
+  // If we found any fallback names, return the first one
+  if (fallbackNames.length > 0) {
+    return fallbackNames[0];
   }
   
   return undefined;
@@ -305,11 +511,11 @@ export const parseFileWithOCR = async (filePath: string): Promise<ResumeFields> 
       };
     }
 
-    console.log(`✅ Successfully parsed ${path.basename(filePath)}`);
-    console.log(`   - Name: ${extractedData.name || 'Not found'}`);
-    console.log(`   - Email: ${extractedData.email || 'Not found'}`);
-    console.log(`   - Phone: ${extractedData.phone || 'Not found'}`);
-    console.log(`   - Skills: ${extractedData.skills.length} found`);
+    // console.log(`✅ Successfully parsed ${path.basename(filePath)}`);
+    // console.log(`   - Name: ${extractedData.name || 'Not found'}`);
+    // console.log(`   - Email: ${extractedData.email || 'Not found'}`);
+    // console.log(`   - Phone: ${extractedData.phone || 'Not found'}`);
+    // console.log(`   - Skills: ${extractedData.skills.length} found`);
 
     return {
       data: extractedData,
