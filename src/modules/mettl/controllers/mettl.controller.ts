@@ -52,3 +52,52 @@ export async function getMettlAssessments(req: Request, res: Response) {
     errorResponse(res, {}, err, 'Failed to retrieve mettl assessements');
   }
 }
+
+export async function createOrUpdateJobRoleAssessmentMapping(req: Request, res: Response) {
+  try {
+    const { jobRoleId, mettlAssessmentId, isActive } = req.body || {};
+
+    if (!jobRoleId || typeof jobRoleId !== "string") {
+      return errorResponse(res, {}, {}, "jobRoleId is required and must be a string", HTTP_STATUS.BAD_REQUEST);
+    }
+    if (!mettlAssessmentId || typeof mettlAssessmentId !== "string") {
+      return errorResponse(res, {}, {}, "mettlAssessmentId is required and must be a string", HTTP_STATUS.BAD_REQUEST);
+    }
+
+    const jobRole = await prisma.jobRole.findUnique({ where: { id: jobRoleId } });
+    if (!jobRole) {
+      return errorResponse(res, {}, {}, "JobRole not found", HTTP_STATUS.NOT_FOUND);
+    }
+
+    const mapping = await prisma.jobRoleAssessmentMapping.upsert({
+      where: { jobRoleId },
+      update: {
+        mettlAssessmentId,
+        isActive: typeof isActive === "boolean" ? isActive : true,
+        updatedAt: new Date(),
+      },
+      create: {
+        jobRoleId,
+        mettlAssessmentId,
+        isActive: typeof isActive === "boolean" ? isActive : true,
+      },
+    });
+
+    return successResponse(
+      res,
+      mapping,
+      {},
+      "JobRoleAssessmentMapping created/updated successfully",
+      HTTP_STATUS.OK
+    );
+  } catch (err: any) {
+    console.error("createOrUpdateJobRoleAssessmentMapping error:", err);
+    return errorResponse(
+      res,
+      {},
+      { error: err?.message ?? String(err) },
+      "Failed to create or update JobRoleAssessmentMapping",
+      HTTP_STATUS.INTERNAL_SERVER_ERROR
+    );
+  }
+}
