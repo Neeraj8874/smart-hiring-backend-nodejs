@@ -9,6 +9,7 @@ import cookieParser from "cookie-parser";
 import { permisissionRoutes, roleRoutes, adminUserRoutes, resourceRoutes } from './modules/admin';
 import { authUserRoutes } from './modules/auth';
 import reportsRoutes from './modules/reports';
+import { mettlRoutes } from './modules/mettl';
 
 dotenv.config();
 const app = express();
@@ -52,6 +53,7 @@ app.use('/api/admin/users', adminUserRoutes);
 app.use('/api/admin/permissions', permisissionRoutes);
 app.use('/api/admin/resources', resourceRoutes);
 app.use('/api/reports', reportsRoutes);
+app.use('/api/mettl', mettlRoutes);
 
 
 app.use("/health-check", (req, res): any => {
