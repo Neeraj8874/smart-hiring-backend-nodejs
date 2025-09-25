@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import pdfParse from 'pdf-parse';
 import mammoth from 'mammoth';
+import { createWorker } from 'tesseract.js';
 
 type ResumeFields = {
   data: {
@@ -152,9 +153,13 @@ const extractSkills = (text: string): string[] => {
 const extractName = (text: string): string | undefined => {
   const lines = text.split('\n').map(l => l.trim()).filter(l => l);
   
+  console.log(`🔍 Name extraction - Total lines: ${lines.length}`);
+  console.log(`🔍 First 3 lines:`, lines.slice(0, 3));
+  
   // Strategy 0: Look for names in the very first line (highest priority)
   if (lines.length > 0) {
     const firstLine = lines[0];
+    console.log(`🔍 Checking first line: "${firstLine}"`);
     // Skip lines that are clearly not names
     if (!(
       firstLine.includes('@') || // email
@@ -175,11 +180,17 @@ const extractName = (text: string): string | undefined => {
     )) {
       // Check if it looks like a name (2-4 words, proper case)
       const words = firstLine.split(/\s+/).filter(w => w.length > 0);
+      console.log(`🔍 First line words:`, words);
+      console.log(`🔍 Word count: ${words.length}, All words valid: ${words.every(word => /^[A-Za-z'.-]+$/.test(word))}, Has capitalized: ${words.some(word => word[0] === word[0].toUpperCase())}, All lowercase: ${words.every(word => word[0] === word[0].toLowerCase())}`);
+      
+      // More flexible name validation - accept lowercase names too
       if (
         words.length >= 2 && 
         words.length <= 4 && 
         words.every(word => /^[A-Za-z'.-]+$/.test(word)) &&
-        words.some(word => word[0] === word[0].toUpperCase()) // At least one capitalized word
+        (words.some(word => word[0] === word[0].toUpperCase()) || // At least one capitalized word
+         words.every(word => word[0] === word[0].toUpperCase()) || // Or all words capitalized
+         words.every(word => word[0] === word[0].toLowerCase())) // Or all words lowercase (common in OCR)
       ) {
         // Additional check: make sure it's not a job title
         const lowerLine = firstLine.toLowerCase();
@@ -194,7 +205,11 @@ const extractName = (text: string): string | undefined => {
         ].some(title => lowerLine.includes(title));
         
         if (!isJobTitle) {
-          return firstLine;
+          // Capitalize the name properly if it's in lowercase
+          const capitalizedName = firstLine.split(' ').map(word => 
+            word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+          ).join(' ');
+          return capitalizedName;
         }
       }
     }
@@ -668,6 +683,20 @@ export const parseFileWithOCR = async (filePath: string): Promise<ResumeFields> 
         const buffer = fs.readFileSync(filePath);
         const data = await pdfParse(buffer);
         rawText = data.text;
+        
+        // If PDF text extraction fails or returns minimal text, try OCR
+        if (!rawText || rawText.trim().length < 50) {
+          console.log(`⚠️ PDF text extraction returned minimal text, trying OCR...`);
+          try {
+            const worker = await createWorker('eng');
+            const { data: { text } } = await worker.recognize(buffer);
+            await worker.terminate();
+            rawText = text;
+            console.log(`✅ OCR extraction successful`);
+          } catch (ocrError) {
+            console.log(`❌ OCR failed:`, ocrError);
+          }
+        }
       } else if (ext === '.docx') {
         const result = await mammoth.extractRawText({ path: filePath });
         rawText = result.value;
@@ -701,6 +730,10 @@ export const parseFileWithOCR = async (filePath: string): Promise<ResumeFields> 
         error: 'No readable text found in the document'
       };
     }
+
+    // Debug: Log the first few lines of extracted text
+    const firstLines = rawText.split('\n').slice(0, 5).map(line => line.trim()).filter(line => line);
+    console.log(`🔍 First 5 lines of extracted text:`, firstLines);
 
     // Extract information
     const extractedData = {
