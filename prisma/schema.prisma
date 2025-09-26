@@ -269,41 +269,41 @@ model CandidateTestReport {
 }
 
 model Job {
-  id                 String            @id @default(uuid())
-  description        String?
-  descriptionUrl     String?           @map("description_url")
-  jobSummary         String?           @map("job_summary")
-  jobRoleId          String            @map("job_role_id")
-  countryId          String            @map("country_id")
-  jobTypeId          String            @map("job_type_id")
-  isActive           Boolean           @default(true) @map("is_active")
-  isTestRequired     Boolean           @default(true) @map("is_test_required")
-  employmentTypeId   String?           @map("employment_type_id")
-  createdAt          DateTime          @default(now()) @map("created_at")
-  updatedAt          DateTime          @updatedAt @map("updated_at")
-  deletedAt          DateTime?         @map("deleted_at")
-  currentStatusId    String?           @map("current_status_id")
-  jobId              String            @unique @map("job_id")
-  departmentId       String?           @map("department_id")
-  domainId           String?           @map("domain_id")
-  keyResp            String[]          @map("key_resp")
-  totalPositions     Int?              @default(1) @map("total_positions")
-  seniorityLevelId   String?           @map("seniority_level_id")
-  customerId         String            @map("customer_id")
-  candidateJobs      CandidateJob[]
-  jobDetails         JobDetail?
-  jobProjects        JobProject[]
-  jobSkills          JobSkill[]
-  jobStatuses        JobStatus[]       @relation("JobToStatuses")
-  country            Country           @relation(fields: [countryId], references: [id])
-  currentStatus      JobStatus?        @relation("CurrentJobStatus", fields: [currentStatusId], references: [id])
-  customer           Customer          @relation(fields: [customerId], references: [id])
-  department         Department?       @relation(fields: [departmentId], references: [id])
-  domain             Domain?           @relation(fields: [domainId], references: [id])
-  employmentType     EmploymentType?   @relation(fields: [employmentTypeId], references: [id])
-  jobRole            JobRole           @relation(fields: [jobRoleId], references: [id])
-  jobType            JobType           @relation(fields: [jobTypeId], references: [id])
-  seniorityLevel     SeniorityLevel?   @relation(fields: [seniorityLevelId], references: [id])
+  id               String          @id @default(uuid())
+  description      String?
+  descriptionUrl   String?         @map("description_url")
+  jobSummary       String?         @map("job_summary")
+  jobRoleId        String          @map("job_role_id")
+  countryId        String          @map("country_id")
+  jobTypeId        String          @map("job_type_id")
+  isActive         Boolean         @default(true) @map("is_active")
+  isTestRequired   Boolean         @default(true) @map("is_test_required")
+  employmentTypeId String?         @map("employment_type_id")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+  deletedAt        DateTime?       @map("deleted_at")
+  currentStatusId  String?         @map("current_status_id")
+  jobId            String          @unique @map("job_id")
+  departmentId     String?         @map("department_id")
+  domainId         String?         @map("domain_id")
+  keyResp          String[]        @map("key_resp")
+  totalPositions   Int?            @default(1) @map("total_positions")
+  seniorityLevelId String?         @map("seniority_level_id")
+  customerId       String          @map("customer_id")
+  candidateJobs    CandidateJob[]
+  jobDetails       JobDetail?
+  jobProjects      JobProject[]
+  jobSkills        JobSkill[]
+  jobStatuses      JobStatus[]     @relation("JobToStatuses")
+  country          Country         @relation(fields: [countryId], references: [id])
+  currentStatus    JobStatus?      @relation("CurrentJobStatus", fields: [currentStatusId], references: [id])
+  customer         Customer        @relation(fields: [customerId], references: [id])
+  department       Department?     @relation(fields: [departmentId], references: [id])
+  domain           Domain?         @relation(fields: [domainId], references: [id])
+  employmentType   EmploymentType? @relation(fields: [employmentTypeId], references: [id])
+  jobRole          JobRole         @relation(fields: [jobRoleId], references: [id])
+  jobType          JobType         @relation(fields: [jobTypeId], references: [id])
+  seniorityLevel   SeniorityLevel? @relation(fields: [seniorityLevelId], references: [id])
 
   @@index([jobRoleId])
   @@index([countryId])
@@ -517,7 +517,6 @@ model EmploymentType {
 
   @@map("employment_types")
 }
-
 
 model SeniorityLevel {
   id          String   @id @default(uuid())
