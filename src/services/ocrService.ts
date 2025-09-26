@@ -3,6 +3,9 @@ import path from 'path';
 import pdfParse from 'pdf-parse';
 import mammoth from 'mammoth';
 import { createWorker } from 'tesseract.js';
+// @ts-ignore
+import pdf from 'pdf-poppler';
+import os from 'os';
 
 type ResumeFields = {
   data: {
@@ -67,19 +70,115 @@ const SKILLS_DB = [
 ];
 
 const extractEmail = (text: string): string | undefined => {
-  // More comprehensive email regex
-  const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
-  const matches = text.match(emailRegex);
+  // Handle emails split by line breaks (common OCR issue across all resume formats)
+  let processedText = text;
   
-  if (matches) {
-    // Filter out common false positives and return the first valid email
-    const validEmails = matches.filter(email => 
-      !email.includes('example.com') && 
-      !email.includes('domain.com') &&
-      !email.includes('email.com') &&
-      email.length > 5
-    );
+  // Universal solution: Fix emails split across lines in multiple ways
+  
+  // Pattern 1: Handle exact case "gmail.c" + newline + "om " = "gmail.com" 
+  processedText = processedText.replace(
+    /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+)(\.)([a-z])(\s*\n)(\s*)(om|in|co|net|org|edu|com|io)/gi,
+    '$1$2$3$6'
+  );
+  
+  // Pattern 2: More general case - domain with partial extension split
+  processedText = processedText.replace(
+    /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.\w)(\s*\n\s*)(\w{2,})/g,
+    '$1$3'
+  );
+  
+  // Pattern 3: Any email domain broken across lines
+  processedText = processedText.replace(
+    /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+)(\s*\n\s*)([a-zA-Z]{2,})/g,
+    '$1$3'
+  );
+  
+  // Normalize all whitespace to find emails reliably
+  processedText = processedText.replace(/\s+/g, ' ').replace(/[\r\n]+/g, ' ');
+  
+  // Clean up accidental concatenations: ensure spaces around non-alphanumeric words
+  processedText = processedText.replace(/([a-z])([A-Z][A-Za-z]+)/g, '$1 $2');
+  
+  // Specifically clean up potential email concatenations with section headers
+  const sectionWords = ['Skills', 'Experience', 'Education', 'Contact', 'Address', 'Phone', 'E-mail', 'Work', 'History'];
+  for (const word of sectionWords) {
+    const emailSectionPattern = new RegExp(`([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})${word}`, 'gi');
+    processedText = processedText.replace(emailSectionPattern, '$1 ' + word);
+  }
+  
+  // Additional cleanup for common concatenated patterns
+  processedText = processedText.replace(
+    /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})([A-Z][a-z]+)/g, 
+    '$1 $2'
+  );
+  
+  // Standard email regex with better word boundaries
+  const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,15}(?=\b|\s|$)/g;
+  const matches = processedText.match(emailRegex);
+  
+  if (matches && matches.length > 0) {
+    // Filter out false positives and return the first valid email
+    const validEmails = matches.filter(email => {
+      // Additional validation: remove any email that ends with section headers that got concatenated
+      const cleanEmail = email.replace(/\s*(Skills|Experience|Education|Contact|Address|Work|History|Phone|E-mail)\s*$/gi, '');
+      
+      const criteria = {
+        length: cleanEmail.length > 8,
+        hasAt: cleanEmail.includes('@'),
+        hasDot: cleanEmail.includes('.'),
+        notExample: !cleanEmail.includes('example.com') && !cleanEmail.includes('domain.com') && !cleanEmail.includes('email.com'),
+        notTest: !cleanEmail.includes('test.') && !cleanEmail.includes('demo.'),
+        notStartsWithDigit: !/^\d/.test(cleanEmail),
+        noSpaces: !/\s/.test(cleanEmail),
+        notConcatenated: !/@.*[A-Z][a-z]+$/.test(cleanEmail), // No section headers concatenated
+        validDomain: /@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanEmail) // Standard email domain format
+      };
+      
+      const isValid = Object.values(criteria).every(Boolean);
+      return isValid;
+    });
+    
+    // Clean any trailing section headers that might have stuck
+    const cleanedFinalEmails = matches.map(email => email.replace(/\s*(Skills|Experience|Education|Contact|Address|Work|History|Phone|E-mail)\s*$/gi, ''));
+    if (cleanedFinalEmails.length > 0 && cleanedFinalEmails[0].length > 5) {
+      return cleanedFinalEmails[0];
+    }
+    
+    if (validEmails.length > 0) {
     return validEmails[0];
+    }
+  }
+  
+  // Fallback: Try alternative patterns
+  const fallbackPatterns = [
+    /[a-zA-Z0-9._%+-]{3,}@[a-zA-Z0-9.-]{2,}\.[a-zA-Z]{2,15}(?=\b|\s|$)/g,     // Basic pattern with word boundary
+    /(?:mail|email)[:\s]*([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,15})(?=\b|\s|$)/gi  // With prefixes
+  ];
+  
+  for (let i = 0; i < fallbackPatterns.length; i++) {
+    const pattern = fallbackPatterns[i];
+    const fallbackMatches = processedText.match(pattern);
+    
+    if (fallbackMatches && fallbackMatches.length > 0) {
+      const extractedEmails = fallbackMatches.map(match => {
+        // Extract email from pattern matches that may contain prefixes
+        const emailMatch = match.match(/[a-zA-Z0-9._%+-]@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+        return emailMatch ? emailMatch[0] : match;
+      });
+      
+      const fallbackEmails = extractedEmails.filter(email => 
+        email.length > 5 &&
+        !/^\d/.test(email) &&
+        !email.includes('example') &&
+        !email.includes('test@') &&
+        email.includes('@') &&
+        email.includes('.')
+      );
+      
+      if (fallbackEmails.length > 0) {
+        return fallbackEmails[0];
+      }
+    }
   }
   
   return undefined;
@@ -89,24 +188,31 @@ const extractPhone = (text: string): string | undefined => {
   // Enhanced phone number patterns for different formats
   const phonePatterns = [
     // International format: +1-234-567-8900, +91 9876543210
-    /(\+\d{1,3}[-.\s]?)?\d{10}/g,
+    { pattern: /(\+\d{1,3}[-.\s]?)?\d{10}/g, name: 'International (+country)' },
     // US format: (123) 456-7890, 123-456-7890, 123.456.7890
-    /(\(?\d{3}\)?[-.\s]?)?\d{3}[-.\s]?\d{4}/g,
+    { pattern: /(\(?\d{3}\)?[-.\s]?)?\d{3}[-.\s]?\d{4}/g, name: 'US format' },
     // Indian format: +91 98765 43210, 9876543210
-    /(\+91[-.\s]?)?\d{5}[-.\s]?\d{5}/g,
+    { pattern: /(\+91[-.\s]?)?\d{5}[-.\s]?\d{5}/g, name: 'Indian format' },
+    // Additional patterns for better coverage
+    { pattern: /\d{10,15}/g, name: 'Numbers only (10-15 digits)' },
+    { pattern: /(\+\d{1,4}[-.\s]?\d{2,5}[-.\s]?\d{3,4}[-.\s]?\d{3,4})/g, name: 'Variable spacing' }
   ];
   
-  for (const pattern of phonePatterns) {
+  for (let i = 0; i < phonePatterns.length; i++) {
+    const { pattern } = phonePatterns[i];
     const matches = text.match(pattern);
-    if (matches) {
-      // Return the first valid phone number (filter out short numbers)
+    
+    if (matches && matches.length > 0) {
+      // Find first valid phone number (filter out short numbers)
       const validPhone = matches.find(phone => {
         const digitsOnly = phone.replace(/\D/g, '');
-        return digitsOnly.length >= 10 && digitsOnly.length <= 15;
+        const isValidLength = digitsOnly.length >= 10 && digitsOnly.length <= 15;
+        return isValidLength;
       });
       
       if (validPhone) {
-        return validPhone.trim();
+        const trimmedPhone = validPhone.trim();
+        return trimmedPhone;
       }
     }
   }
@@ -153,35 +259,39 @@ const extractSkills = (text: string): string[] => {
 const extractName = (text: string): string | undefined => {
   const lines = text.split('\n').map(l => l.trim()).filter(l => l);
   
-  console.log(`🔍 Name extraction - Total lines: ${lines.length}`);
-  console.log(`🔍 First 3 lines:`, lines.slice(0, 3));
-  
-  // Strategy 0: Look for names in the very first line (highest priority)
-  if (lines.length > 0) {
-    const firstLine = lines[0];
-    console.log(`🔍 Checking first line: "${firstLine}"`);
-    // Skip lines that are clearly not names
-    if (!(
-      firstLine.includes('@') || // email
-      firstLine.match(/\d{3,}/) || // phone numbers or long numbers
-      firstLine.toLowerCase().includes('resume') ||
-      firstLine.toLowerCase().includes('curriculum') ||
-      firstLine.toLowerCase().includes('cv') ||
-      firstLine.length < 2 ||
-      firstLine.length > 50 ||
-      firstLine.includes('http') ||
-      firstLine.includes('www.') ||
-      firstLine.toLowerCase().includes('objective') ||
-      firstLine.toLowerCase().includes('summary') ||
-      firstLine.toLowerCase().includes('profile') ||
-      firstLine.toLowerCase().includes('software engineer') ||
-      firstLine.toLowerCase().includes('developer') ||
-      firstLine.toLowerCase().includes('engineer')
-    )) {
-      // Check if it looks like a name (2-4 words, proper case)
-      const words = firstLine.split(/\s+/).filter(w => w.length > 0);
-      console.log(`🔍 First line words:`, words);
-      console.log(`🔍 Word count: ${words.length}, All words valid: ${words.every(word => /^[A-Za-z'.-]+$/.test(word))}, Has capitalized: ${words.some(word => word[0] === word[0].toUpperCase())}, All lowercase: ${words.every(word => word[0] === word[0].toLowerCase())}`);
+  // Strategy 0: Check for names split across multiple consecutive lines
+  for (let lineIndex = 0; lineIndex < Math.min(3, lines.length); lineIndex++) {
+    // Try to combine 2-3 consecutive lines to form a name
+    for (let combineCount = 2; combineCount <= 3 && lineIndex + combineCount <= lines.length; combineCount++) {
+      const combinedLines = lines.slice(lineIndex, lineIndex + combineCount);
+      const combinedText = combinedLines.join(' ');
+      
+      // Skip lines that are clearly not names
+      if (
+        combinedText.includes('@') || // email
+        combinedText.match(/\d{3,}/) || // phone numbers or long numbers
+        combinedText.toLowerCase().includes('resume') ||
+        combinedText.toLowerCase().includes('curriculum') ||
+        combinedText.toLowerCase().includes('cv') ||
+        combinedText.length < 2 ||
+        combinedText.length > 50 ||
+        combinedText.includes('http') ||
+        combinedText.includes('www.') ||
+        combinedText.toLowerCase().includes('objective') ||
+        combinedText.toLowerCase().includes('summary') ||
+        combinedText.toLowerCase().includes('profile') ||
+        combinedText.toLowerCase().includes('business analyst') ||
+        combinedText.toLowerCase().includes('software engineer') ||
+        combinedText.toLowerCase().includes('developer') ||
+        combinedText.toLowerCase().includes('engineer') ||
+        combinedText.toLowerCase().includes('contact') ||
+        combinedText.toLowerCase().includes('skills')
+      ) {
+        continue;
+      }
+      
+      // Check if combined lines look like a name (2-4 words, proper case)
+      const words = combinedText.split(/\s+/).filter(w => w.length > 0);
       
       // More flexible name validation - accept lowercase names too
       if (
@@ -193,7 +303,7 @@ const extractName = (text: string): string | undefined => {
          words.every(word => word[0] === word[0].toLowerCase())) // Or all words lowercase (common in OCR)
       ) {
         // Additional check: make sure it's not a job title
-        const lowerLine = firstLine.toLowerCase();
+        const lowerLine = combinedText.toLowerCase();
         const isJobTitle = [
           'software engineer', 'software developer', 'senior software engineer', 'senior developer',
           'full stack developer', 'frontend developer', 'backend developer', 'web developer',
@@ -201,12 +311,12 @@ const extractName = (text: string): string | undefined => {
           'data analyst', 'machine learning engineer', 'ai engineer', 'devops engineer',
           'cloud engineer', 'system administrator', 'database administrator', 'qa engineer',
           'test engineer', 'quality assurance', 'product manager', 'project manager',
-          'technical lead', 'team lead', 'architect', 'consultant', 'freelancer'
+          'business analyst', 'technical lead', 'team lead', 'architect', 'consultant', 'freelancer'
         ].some(title => lowerLine.includes(title));
         
         if (!isJobTitle) {
           // Capitalize the name properly if it's in lowercase
-          const capitalizedName = firstLine.split(' ').map(word => 
+          const capitalizedName = combinedText.split(/\s+/).map(word => 
             word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
           ).join(' ');
           return capitalizedName;
@@ -215,7 +325,70 @@ const extractName = (text: string): string | undefined => {
     }
   }
 
-  // Strategy 1: Look for names in the first few lines (traditional approach)
+  // Strategy 1: Enhanced name extraction for complex layouts
+  // Check first 3 lines since names might appear in any of them in multi-column layouts
+  for (let lineIndex = 0; lineIndex < Math.min(3, lines.length); lineIndex++) {
+    const currentLine = lines[lineIndex];
+    
+    // Skip lines that are clearly not names
+    if (
+      currentLine.includes('@') || // email
+      currentLine.match(/\d{3,}/) || // phone numbers or long numbers
+      currentLine.toLowerCase().includes('resume') ||
+      currentLine.toLowerCase().includes('curriculum') ||
+      currentLine.toLowerCase().includes('cv') ||
+      currentLine.length < 2 ||
+      currentLine.length > 50 ||
+      currentLine.includes('http') ||
+      currentLine.includes('www.') ||
+      currentLine.toLowerCase().includes('objective') ||
+      currentLine.toLowerCase().includes('summary') ||
+      currentLine.toLowerCase().includes('profile') ||
+      currentLine.toLowerCase().includes('business analyst') ||
+      currentLine.toLowerCase().includes('software engineer') ||
+      currentLine.toLowerCase().includes('developer') ||
+      currentLine.toLowerCase().includes('engineer') ||
+      currentLine.toLowerCase().includes('contact') ||
+      currentLine.toLowerCase().includes('skills')
+    ) {
+      continue;
+    }
+    
+    // Check if it looks like a name (2-4 words, proper case)
+    const words = currentLine.split(/\s+/).filter(w => w.length > 0);
+    
+    // More flexible name validation - accept lowercase names too
+    if (
+      words.length >= 2 && 
+      words.length <= 4 && 
+      words.every(word => /^[A-Za-z'.-]+$/.test(word)) &&
+      (words.some(word => word[0] === word[0].toUpperCase()) || // At least one capitalized word
+       words.every(word => word[0] === word[0].toUpperCase()) || // Or all words capitalized
+       words.every(word => word[0] === word[0].toLowerCase())) // Or all words lowercase (common in OCR)
+    ) {
+      // Additional check: make sure it's not a job title
+      const lowerLine = currentLine.toLowerCase();
+      const isJobTitle = [
+        'software engineer', 'software developer', 'senior software engineer', 'senior developer',
+        'full stack developer', 'frontend developer', 'backend developer', 'web developer',
+        'mobile developer', 'ios developer', 'android developer', 'data scientist',
+        'data analyst', 'machine learning engineer', 'ai engineer', 'devops engineer',
+        'cloud engineer', 'system administrator', 'database administrator', 'qa engineer',
+        'test engineer', 'quality assurance', 'product manager', 'project manager',
+        'business analyst', 'technical lead', 'team lead', 'architect', 'consultant', 'freelancer'
+      ].some(title => lowerLine.includes(title));
+      
+      if (!isJobTitle) {
+        // Capitalize the name properly if it's in lowercase
+        const capitalizedName = currentLine.split(' ').map(word => 
+          word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+        ).join(' ');
+        return capitalizedName;
+      }
+    }
+  }
+
+  // Strategy 2: Look for names in the first few lines (traditional approach)
   for (let i = 0; i < Math.min(8, lines.length); i++) {
     const line = lines[i];
     
@@ -261,12 +434,12 @@ const extractName = (text: string): string | undefined => {
       ].some(title => lowerLine.includes(title));
       
       if (!isJobTitle) {
-        return line;
+      return line;
       }
     }
   }
   
-  // Strategy 2: Look for names throughout the document using pattern matching
+  // Strategy 3: Look for names throughout the document using pattern matching
   const namePatterns = [
     // Pattern: FirstName LastName (most common)
     /\b[A-Z][a-z]+ [A-Z][a-z]+\b/g,
@@ -319,7 +492,7 @@ const extractName = (text: string): string | undefined => {
     );
   });
   
-  // Strategy 3: Look for names in specific sections (header, contact info)
+  // Strategy 4: Look for names in specific sections (header, contact info)
   const headerSection = lines.slice(0, 10).join(' ');
   const contactSection = text.match(/(?:contact|personal|info)[\s\S]{0,200}/i)?.[0] || '';
   
@@ -339,7 +512,7 @@ const extractName = (text: string): string | undefined => {
     });
   });
   
-  // Strategy 4: Look for names near email addresses (common pattern)
+  // Strategy 5: Look for names near email addresses (common pattern)
   const emailPattern = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
   const emails = text.match(emailPattern) || [];
   
@@ -362,7 +535,7 @@ const extractName = (text: string): string | undefined => {
     });
   });
   
-  // Strategy 5: Look for names in the first line of each major section
+  // Strategy 6: Look for names in the first line of each major section
   const sectionHeaders = ['experience', 'education', 'skills', 'projects', 'achievements', 'certifications'];
   sectionHeaders.forEach(header => {
     const headerRegex = new RegExp(`\\b${header}\\b[\\s\\S]{0,50}`, 'gi');
@@ -509,7 +682,7 @@ const extractName = (text: string): string | undefined => {
     return scoredNames[0].name;
   }
   
-  // Strategy 6: Fallback - Look for any capitalized words that might be names
+  // Strategy 7: Fallback - Look for any capitalized words that might be names
   // This is a last resort for very difficult cases
   const fallbackPatterns = [
     // Look for any sequence of 2-3 capitalized words
@@ -684,17 +857,45 @@ export const parseFileWithOCR = async (filePath: string): Promise<ResumeFields> 
         const data = await pdfParse(buffer);
         rawText = data.text;
         
-        // If PDF text extraction fails or returns minimal text, try OCR
-        if (!rawText || rawText.trim().length < 50) {
-          console.log(`⚠️ PDF text extraction returned minimal text, trying OCR...`);
+        // Try OCR only if PDF extraction is poor 
+        if (!rawText || rawText.trim().length < 100) {
           try {
-            const worker = await createWorker('eng');
-            const { data: { text } } = await worker.recognize(buffer);
-            await worker.terminate();
-            rawText = text;
-            console.log(`✅ OCR extraction successful`);
-          } catch (ocrError) {
-            console.log(`❌ OCR failed:`, ocrError);
+            // Convert PDF to images first
+            const tempDir = os.tmpdir();
+            const options = {
+              format: 'png',
+              out_dir: tempDir,
+              out_prefix: 'ocr_page',
+              page: null // all pages
+            };
+            
+            const pages = await pdf.convert(filePath, options);
+            
+            if (pages.length > 0 && fs.existsSync(pages[0].path)) {
+              try {
+                // Process with OCR
+                const worker = await createWorker('eng');
+                const { data: { text: ocrText, confidence } } = await worker.recognize(pages[0].path);
+                await worker.terminate();
+                
+                if (ocrText && ocrText.trim().length > rawText.trim().length) {
+                  rawText = ocrText;
+                }
+                
+                // Clean up temporary file
+                try {
+                  if (fs.existsSync(pages[0].path)) {
+                    fs.unlinkSync(pages[0].path);
+                  }
+                } catch (cleanupError) {
+                  // Silent cleanup
+                }
+              } catch (ocrError: any) {
+                // Continue with existing text if OCR fails
+              }
+            }
+          } catch (conversionError: any) {
+            // Continue with existing text if conversion fails
           }
         }
       } else if (ext === '.docx') {
@@ -731,19 +932,19 @@ export const parseFileWithOCR = async (filePath: string): Promise<ResumeFields> 
       };
     }
 
-    // Debug: Log the first few lines of extracted text
-    const firstLines = rawText.split('\n').slice(0, 5).map(line => line.trim()).filter(line => line);
-    console.log(`🔍 First 5 lines of extracted text:`, firstLines);
-
     // Extract information
+    const name = extractName(rawText);
+    const email = extractEmail(rawText);
+    const phone = extractPhone(rawText);
+    
     const extractedData = {
-      name: extractName(rawText),
-      email: extractEmail(rawText),
-      phone: extractPhone(rawText),
+      name,
+      email,
+      phone,
       skills: extractSkills(rawText),
       experience: extractExperience(rawText),
       education: extractEducation(rawText),
-      rawText: rawText.substring(0, 1000) + '...', // Store first 1000 chars for debugging
+      rawText: rawText, // Store complete raw text for debugging
     };
 
     // Validate that we extracted meaningful data
@@ -755,11 +956,7 @@ export const parseFileWithOCR = async (filePath: string): Promise<ResumeFields> 
       };
     }
 
-    console.log(`✅ Successfully parsed ${path.basename(filePath)}`);
-    console.log(`   - Name: ${extractedData.name || 'Not found'}`);
-    console.log(`   - Email: ${extractedData.email || 'Not found'}`);
-    console.log(`   - Phone: ${extractedData.phone || 'Not found'}`);
-    console.log(`   - Skills: ${extractedData.skills.length} found`);
+    // Success logging removed for cleaner output
 
     return {
       data: extractedData,
