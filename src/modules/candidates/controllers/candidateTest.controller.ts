@@ -7,7 +7,7 @@ import { errorResponse, successResponse } from '../../../utils/response';
 
 const prisma = new PrismaClient();
 
-// Email service function using the provided API
+
 const sendEmailViaService = async (jobId: string, userId: string, candidateIds: string[]) => {
   try {
     const emailPayload = {
@@ -157,6 +157,8 @@ export const sendTestLinksToMultipleCandidates = async (req: Request, res: Respo
 };
 
 // Helper function to process a single job request
+
+
 async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Date) {
   const { jobId, userId, candidateIds } = jobRequest;
 
@@ -164,11 +166,8 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     where: { id: jobId, isActive: true },
     include: { jobRole: true, customer: true, currentStatus: true },
   });
-
   if (!job) throw new Error('Job not found or inactive');
-
   if (!job.isTestRequired) throw new Error('Test is not required for this job');
-
   if (job.currentStatus?.status !== 'OPEN') throw new Error('Test can only be sent for jobs with OPEN status');
 
   const user = await prisma.user.findFirst({ where: { id: userId, isActive: true } });
@@ -184,14 +183,11 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     include: {
       candidate: true,
       currentStatus: {
-        select: {
-          id: true,
-          status: true,
-          createdAt: true,
-        },
+        select: { id: true, status: true, createdAt: true },
       },
     },
   });
+
 
   const validCandidateJobs = candidateJobs;
   if (validCandidateJobs.length === 0) {
@@ -207,7 +203,8 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
       cj.testCompletedAt === null &&
       !['TEST_SENT', 'TEST_COMPLETED', 'TEST_IN_PROGRESS'].includes(cj.currentStatus?.status || 'APPLIED')
   );
-
+  
+  
   if (candidatesToProcess.length === 0) {
     throw new Error('All specified candidates already have tests assigned or completed');
   }
@@ -215,7 +212,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
   const results: any[] = [];
   const errors: any[] = [];
   const warnings: any[] = [];
-
+  
   if (candidatesWithExistingTests.length > 0) {
     warnings.push({
       type: 'existing_tests',
@@ -251,13 +248,23 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
 
   const emailSvcUrl = process.env.EMAIL_SVC_URL;
   if (!emailSvcUrl) throw new Error('EMAIL_SVC_URL is not configured');
+  
+  type CandidateSchedule = {
+    name: string;
+    email: string;
+  };
+
+  const candidatesToSchedule: CandidateSchedule[] = candidatesToProcess.map((item) => ({
+    name: `${item.candidate.firstName} ${item.candidate.lastName}`,
+    email: item.candidate.email,
+  }));
 
   const schedulePayload = {
     assessmentId: mapping.mettlAssessmentId,
     schedule: {
       name: `JOB-${job.jobId ?? job.id}-${Date.now()}`,
       sourceApp: 'Smart-Hiring',
-      access: { type: 'OpenForAll' }, // or "ByInvitation"
+      access: { type: 'ByInvitation', isCandidateCrfPrefilled: true, candidates: candidatesToSchedule },
       scheduleType: 'AlwaysOn',
       // optional webhooks:
       ...(process.env.METTL_HOOK_START ? { testStartNotificationUrl: process.env.METTL_HOOK_START } : {}),
@@ -269,7 +276,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
   const scheduleResp = await fetch(`${emailSvcUrl}/api/mettl/schedules`, {
     method: 'POST',
     headers: {
-      'content-type': 'application/json'
+      'content-type': 'application/json',
     },
     body: JSON.stringify(schedulePayload),
   });
@@ -285,38 +292,37 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     scheduleLink?: string;
   } = await scheduleResp.json().catch(() => ({} as any));
 
-  if (!scheduleData?.scheduleLink || !scheduleData?.scheduleAccessKey) {
-    throw new Error('Emails Service did not return scheduleLink and/or scheduleAccessKey');
+  if (!scheduleData?.scheduleLink) {
+    throw new Error('Emails Service did not return scheduleLink');
   }
 
-  const { scheduleLink, scheduleAccessKey } = scheduleData;
+  const scheduleLink = scheduleData.scheduleLink;
 
-  // 6) Send email via service (keep your existing flow)
-  //    (If your Email Service reads links from DB, you could update testLink first and then call sendEmailViaService.
-  //     Keeping your original order here to minimize behavioral change.)
   try {
     const candidateIdsForEmail = candidatesToProcess.map(cj => cj.candidateId);
+    await sendEmailViaService(jobId, userId, candidateIdsForEmail);
 
-    // 7) Update DB for each processed candidate with the scheduleLink (instead of uuid)
     for (const candidateJob of candidatesToProcess) {
       try {
-        // Create new status record
-        const newStatus = await prisma.candidateJobStatus.create({
-          data: {
-            status: 'TEST_SENT',
-            candidateJobId: candidateJob.id,
-            createdById: userId,
-            updatedById: userId,
-          },
-        });
+        let newStatusId: string | undefined = undefined;
+        if ((candidateJob.currentStatus?.status ?? '').toUpperCase() !== 'TEST_SENT') {
+          const newStatus = await prisma.candidateJobStatus.create({
+            data: {
+              status: 'TEST_SENT',
+              candidateJobId: candidateJob.id,
+              createdById: userId,
+              updatedById: userId,
+            },
+          });
+          newStatusId = newStatus.id;
+        }
 
         await prisma.candidateJob.update({
           where: { id: candidateJob.id },
           data: {
             testLink: scheduleLink,
-            scheduleAccessKey: scheduleAccessKey,
             testSentAt: new Date(),
-            currentStatusId: newStatus.id,
+            currentStatusId: newStatusId ?? candidateJob.currentStatus?.id ?? undefined,
             updatedAt: new Date(),
           },
         });
@@ -325,8 +331,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
           candidateId: candidateJob.candidateId,
           candidateName: `${candidateJob.candidate.firstName} ${candidateJob.candidate.lastName}`,
           email: candidateJob.candidate.email,
-          testLink: scheduleLink,        // <-- return the actual Mettl schedule link
-          scheduleAccessKey,
+          testLink: scheduleLink,
           status: 'success',
           sentAt: new Date().toISOString(),
         });
@@ -339,9 +344,6 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
         });
       }
     }
-
-    await sendEmailViaService(jobId, userId, candidateIdsForEmail);
-
   } catch (emailError) {
     console.error('Email service failed:', emailError);
     throw new Error(
@@ -379,7 +381,6 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
     // warnings: warnings.length > 0 ? warnings : undefined,
   };
 }
-
 // Additional utility function to check test status for multiple jobs
 export const getMultipleJobTestStatus = async (req: Request, res: Response) => {
   try {
@@ -653,7 +654,7 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
       'pdfReport': normalized.pdfReport,
       'htmlReport': normalized.htmlReport
     }
-    
+
     const testReport = await prisma.candidateTestReport.upsert({
       where: { candidateJobId: cj.id },
       create: {
