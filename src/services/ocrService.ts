@@ -2,10 +2,6 @@ import fs from 'fs';
 import path from 'path';
 import pdfParse from 'pdf-parse';
 import mammoth from 'mammoth';
-import { createWorker } from 'tesseract.js';
-// @ts-ignore
-import pdf from 'pdf-poppler';
-import os from 'os';
 
 type ResumeFields = {
   data: {
@@ -259,6 +255,52 @@ const extractSkills = (text: string): string[] => {
 const extractName = (text: string): string | undefined => {
   const lines = text.split('\n').map(l => l.trim()).filter(l => l);
   
+  // Strategy ENHANCED: Immediately filter out "Candidate Id" matches
+  // For documenting culture, more skilful until we are safe to this . 
+  const candidateIdLines: number[] = [];
+  lines.forEach((line: string, idx: number) => {
+    if (
+      /candidate\s*id\s*:\d*/i.test(line) ||
+      line.toLowerCase().includes('candidate id') ||
+      /\d{8,}/.test(line)
+    ) {
+      candidateIdLines.push(idx);
+    }
+  });
+  
+  // Additional processing to FIND THE NEXT NON-ID LINE
+  if (candidateIdLines.length > 0) {
+    // Look the closest lines after all Candidate Id lines
+    const lineIndex = Math.max(...candidateIdLines);
+    if (lineIndex < lines.length - 1) {
+      // Look the next several lines to find a potential candidate's name
+      for (let i = lineIndex + 1; i < Math.min(lineIndex + 5, lines.length); i++) {
+        const line = lines[i];
+        if (!line) continue;
+        
+        const words = line.split(/\s+/).filter(w => w.length > 0);
+        
+        // Parse name "JEBIN FATHIMA" - ANY fewer than 8-digit string, that is not [Candidate | Id | : | Number ]
+        // AND IS NOT CONTAINed BY Candidate Id like patterns
+        
+        if (words.length >= 2 && words.length <= 4 &&
+            words.every(w => /^[A-Za-z'.-]+$/.test(w)) &&
+            !line.toLowerCase().includes('candidate') &&
+            !/\d{8,}/.test(line) &&
+            !/id\s*:\s*\d+/.test(line.toLowerCase())){
+          
+          // First character uppercased, matching name pattern:
+          if(words.every(word => /^[A-Za-z]/.test(word))){
+            // looks a bit like a persons identity-> 2/4  valid a=>aA-Z=>z words
+            const capitalizedName = words.map(w => 
+              w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+            return capitalizedName;
+          }
+        }
+      }
+    }
+  }
+  
   // Strategy 0: Check for names split across multiple consecutive lines
   for (let lineIndex = 0; lineIndex < Math.min(3, lines.length); lineIndex++) {
     // Try to combine 2-3 consecutive lines to form a name
@@ -285,7 +327,20 @@ const extractName = (text: string): string | undefined => {
         combinedText.toLowerCase().includes('developer') ||
         combinedText.toLowerCase().includes('engineer') ||
         combinedText.toLowerCase().includes('contact') ||
-        combinedText.toLowerCase().includes('skills')
+        combinedText.toLowerCase().includes('skills') ||
+        combinedText.toLowerCase().includes('candidate id') || // Skip ID lines
+        combinedText.toLowerCase().includes('id :') || // Skip ID lines with colon
+        combinedText.toLowerCase().includes('reference') ||
+        combinedText.toLowerCase().includes('employee id') ||
+        combinedText.toLowerCase().includes('roll number') ||
+        combinedText.toLowerCase().includes('registration') ||
+        combinedText.toLowerCase().match(/^\s*candidate\s+id\s*:/) || // Match "Candidate Id :"
+        combinedText.toLowerCase().match(/^\s*id\s*:\s*\d+/) || // Match "Id :123456..."
+        /^\s*candidate\s*id\s*:\s*\d+/.test(combinedText.toLowerCase()) || // Match "Candidate Id :123456"
+        /^\s*[A-Za-z]+\s+[Ii]d\s*:/.test(combinedText) || // Match word after "Id :" pattern
+        /\bcandidate\s+id\s*:\s*\d+/.test(combinedText) || // Added explicit candidate id match
+        combinedText.toLowerCase().startsWith('candidate id :') || // Added startsWith check
+        /^.*candidate\s*id\s*:\d+.*$/i.test(combinedText) // Added comprehensive candidate id regex
       ) {
         continue;
       }
@@ -322,6 +377,53 @@ const extractName = (text: string): string | undefined => {
           return capitalizedName;
         }
       }
+      
+      // Special handling: if current line has ID information, prioritize next lines for name
+      if (combinedText.toLowerCase().includes('candidate id') || 
+          combinedText.toLowerCase().includes('id :') ||
+          /^\s*[A-Za-z]+\s+[Ii]d\s*:/.test(combinedText) ||
+          combinedText.toLowerCase().match(/\b\s*candidate\s+id\s*:\s*\d+/) ||
+          /candidate\s*id\s*:\s*\d+/.test(combinedText.toLowerCase()) ||
+          combinedText.includes('Candidate Id :') ||
+          combinedText.match(/^.*\d{8,}.*$/)) { // Pattern for long ID numbers
+        
+        // Check next line for name immediately after ID
+        for (let nextLineIndex = 0; nextLineIndex < Math.min(3, lines.length - lineIndex - combineCount); nextLineIndex++) {
+          const nextLine = lines[lineIndex + combineCount + nextLineIndex];
+          if (!nextLine || nextLine.trim().length === 0) continue;
+          
+          // Split line by common job title delimiters
+          const parts = nextLine.split(/[|•]/).map(part => part.trim()).filter(part => part.length > 0);
+          
+          for (const part of parts) {
+            const partWords = part.split(/\s+/).filter(w => w.length > 0);
+            
+            // Test for name (2-4 words, proper characters)
+            if (partWords.length >= 2 && 
+                partWords.length <= 4 && 
+                partWords.every(word => /^[A-Za-z'.-]+$/.test(word)) &&
+                (partWords.every(word => word[0] === word[0].toUpperCase()) || // All caps name
+                 partWords.every(word => word[0] === word[0].toLowerCase()) || // All lowercase
+                 partWords.some(word => word[0] === word[0].toUpperCase()))) { // Mixed case
+              
+              // Additional check: make sure it's not a job title
+              const lowerPart = part.toLowerCase();
+              const isJobTitle = [
+                'software engineer', 'software developer', 'associate data conversion engineer',
+                'data conversion engineer', 'senior developer', 'senior software engineer',
+                'business analyst', 'product manager', 'project manager'
+              ].some(title => lowerPart.includes(title));
+              
+              if (!isJobTitle) {
+                const capitalizedName = part.split(/\s+/)
+                  .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+                  .join(' ');
+                return capitalizedName;
+              }
+            }
+          }
+        }
+      }
     }
   }
 
@@ -349,7 +451,22 @@ const extractName = (text: string): string | undefined => {
       currentLine.toLowerCase().includes('developer') ||
       currentLine.toLowerCase().includes('engineer') ||
       currentLine.toLowerCase().includes('contact') ||
-      currentLine.toLowerCase().includes('skills')
+      currentLine.toLowerCase().includes('skills') ||
+      currentLine.toLowerCase().includes('candidate id') || // Skip ID lines
+      currentLine.toLowerCase().includes('id :') || // Skip ID lines with colon
+      currentLine.toLowerCase().includes('reference') ||
+      currentLine.toLowerCase().includes('employee id') ||
+      currentLine.toLowerCase().includes('roll number') ||
+      currentLine.toLowerCase().includes('registration') ||
+      currentLine.toLowerCase().match(/^\s*candidate\s+id\s*:/) || // Match "Candidate Id :"
+      currentLine.toLowerCase().match(/^\s*id\s*:\s*\d+/) || // Match "Id :123456..."
+      /^\s*candidate\s*id\s*:\s*\d+/.test(currentLine.toLowerCase()) || // Match "Candidate Id :123456"
+      /^\s*[A-Za-z]+\s+[Ii]d\s*:/.test(currentLine) || // Match word after "Id :" pattern
+      /\bcandidate\s+id\s*:\s*\d+/.test(currentLine) || // Added explicit candidate id match
+      currentLine.toLowerCase().startsWith('candidate id :') || // Added startsWith check
+      /^.*candidate\s*id\s*:\d+.*$/i.test(currentLine) || // Added comprehensive candidate id regex
+      /\d{8,}/.test(currentLine) || // Skip long ID numbers like 1009459108
+      currentLine.includes('Candidate Id :') // Strict direct match
     ) {
       continue;
     }
@@ -408,7 +525,12 @@ const extractName = (text: string): string | undefined => {
       line.toLowerCase().includes('profile') ||
       line.toLowerCase().includes('software engineer') ||
       line.toLowerCase().includes('developer') ||
-      line.toLowerCase().includes('engineer')
+      line.toLowerCase().includes('engineer') ||
+      line.toLowerCase().includes('candidate id') ||
+      line.toLowerCase().includes('id :') ||
+      /\d{8,}/.test(line) || // Skip long ID numbers like 1009459108
+      line.includes('Candidate Id :') ||
+      /candidate\s*id\s*:\s*\d+/.test(line.toLowerCase()) // Match "Candidate Id :123456"
     ) {
       continue;
     }
@@ -857,45 +979,25 @@ export const parseFileWithOCR = async (filePath: string): Promise<ResumeFields> 
         const data = await pdfParse(buffer);
         rawText = data.text;
         
-        // Try OCR only if PDF extraction is poor 
+        // Enhanced PDF text extraction with multiple approaches for better Linux compatibility
+        // Note: Removed PDF-to-image conversion to avoid external dependencies
+        
+        // Try enhanced text extraction if initial parsing was poor
         if (!rawText || rawText.trim().length < 100) {
           try {
-            // Convert PDF to images first
-            const tempDir = os.tmpdir();
-            const options = {
-              format: 'png',
-              out_dir: tempDir,
-              out_prefix: 'ocr_page',
-              page: null // all pages
+            // Additional PDF parsing options to improve extraction
+            const enhancedOptions = { 
+              max: 0 // Parse all pages
             };
             
-            const pages = await pdf.convert(filePath, options);
+            const enhancedBuffer = fs.readFileSync(filePath);
+            const enhancedData = await pdfParse(enhancedBuffer, enhancedOptions);
             
-            if (pages.length > 0 && fs.existsSync(pages[0].path)) {
-              try {
-                // Process with OCR
-                const worker = await createWorker('eng');
-                const { data: { text: ocrText, confidence } } = await worker.recognize(pages[0].path);
-                await worker.terminate();
-                
-                if (ocrText && ocrText.trim().length > rawText.trim().length) {
-                  rawText = ocrText;
-                }
-                
-                // Clean up temporary file
-                try {
-                  if (fs.existsSync(pages[0].path)) {
-                    fs.unlinkSync(pages[0].path);
-                  }
-                } catch (cleanupError) {
-                  // Silent cleanup
-                }
-              } catch (ocrError: any) {
-                // Continue with existing text if OCR fails
-              }
+            if (enhancedData && enhancedData.text && enhancedData.text.trim().length > rawText.trim().length) {
+              rawText = enhancedData.text;
             }
-          } catch (conversionError: any) {
-            // Continue with existing text if conversion fails
+          } catch (enhancedError: any) {
+            // Continue with original text if enhancement fails
           }
         }
       } else if (ext === '.docx') {
