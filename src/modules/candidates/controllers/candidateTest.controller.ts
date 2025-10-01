@@ -297,6 +297,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
   }
 
   const scheduleLink = scheduleData.scheduleLink;
+  const accesskey = scheduleData.scheduleAccessKey;
 
   try {
     const candidateIdsForEmail = candidatesToProcess.map(cj => cj.candidateId);
@@ -321,6 +322,7 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
           data: {
             testLink: scheduleLink,
             testSentAt: new Date(),
+            scheduleAccessKey: accesskey,
             currentStatusId: newStatusId ?? candidateJob.currentStatus?.id ?? undefined,
             updatedAt: new Date(),
           },
