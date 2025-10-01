@@ -300,7 +300,6 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
 
   try {
     const candidateIdsForEmail = candidatesToProcess.map(cj => cj.candidateId);
-    await sendEmailViaService(jobId, userId, candidateIdsForEmail);
 
     for (const candidateJob of candidatesToProcess) {
       try {
@@ -344,6 +343,8 @@ async function processSingleJobRequest(jobRequest: JobTestRequest, expiresAt: Da
         });
       }
     }
+    await sendEmailViaService(jobId, userId, candidateIdsForEmail);
+
   } catch (emailError) {
     console.error('Email service failed:', emailError);
     throw new Error(
