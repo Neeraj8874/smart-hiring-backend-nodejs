@@ -10,6 +10,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
       candidateDistribution: {},
       topSkillsInDemand: {},
       recentCandidates: {},
+      recentJobPostings: {},
       jobOpeningsDistribution: {},
       hiringTrends: {},
       avgTimeToHire: 0,
@@ -206,6 +207,65 @@ export const getAnalytics = async (req: Request, res: Response) => {
         appliedJobRole: candidateJob.job.jobRole?.name || "Unknown Role",
         appliedAt:
           candidateJob.currentStatus?.createdAt || candidateJob.createdAt,
+      })),
+    };
+
+    // ---------------- RECENT JOB POSTINGS (TOP 5) ---------------- //
+    const recentJobs = await prisma.job.findMany({
+      where: { isActive: true },
+      include: {
+        jobRole: {
+          select: {
+            name: true,
+          },
+        },
+        customer: {
+          select: {
+            name: true,
+          },
+        },
+        country: {
+          select: {
+            name: true,
+          },
+        },
+        jobType: {
+          select: {
+            name: true,
+          },
+        },
+        currentStatus: {
+          select: {
+            status: true,
+            createdAt: true,
+          },
+        },
+        _count: {
+          select: {
+            candidateJobs: {
+              where: { isActive: true },
+            },
+          },
+        },
+      },
+      orderBy: {
+        createdAt: "desc", // Most recent first
+      },
+      take: 5, // Top 5 recent job postings
+    });
+
+    responseData.recentJobPostings = {
+      jobs: recentJobs.map((job) => ({
+        jobId: job.id,
+        jobTitle: job.jobRole?.name || "Unknown Role",
+        customerName: job.customer?.name || "Unknown Customer",
+        testRequired: job.isTestRequired,
+        location: job.country?.name || "Unknown Location",
+        jobType: job.jobType?.name || "Unknown Type",
+        status: job.currentStatus?.status || "Unknown Status",
+        totalApplications: job._count.candidateJobs,
+        postedAt: job.createdAt,
+        lastUpdated: job.currentStatus?.createdAt || job.updatedAt,
       })),
     };
 
