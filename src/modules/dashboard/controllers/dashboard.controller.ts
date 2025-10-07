@@ -259,7 +259,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
         jobId: job.id,
         jobTitle: job.jobRole?.name || "Unknown Role",
         customerName: job.customer?.name || "Unknown Customer",
-        testRequired: job.isTestRequired,
+        isTestRequired: job.isTestRequired,
         location: job.country?.name || "Unknown Location",
         jobType: job.jobType?.name || "Unknown Type",
         status: job.currentStatus?.status || "Unknown Status",
