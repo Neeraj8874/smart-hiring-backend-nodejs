@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from "../../../config/db";
 import { successResponse, errorResponse } from "../../../utils/response";
+import { deleteByPrefixFromS3, deleteMultipleFromS3 } from "../../../services/S3UploadService";
 
 export const getAnalytics = async (req: Request, res: Response) => {
   try {
@@ -442,6 +443,329 @@ export const getAnalytics = async (req: Request, res: Response) => {
   } catch (error) {
     console.error("Error fetching analytics:", error);
     errorResponse(res, {}, error, "Failed to fetch analytics", 500);
+    return;
+  }
+};
+
+/**
+ * Clean up all jobs and candidates data
+ * This will delete:
+ * - All candidate-related data (CandidateJob, CandidateJobStatus, CandidateResume, TestReports, Candidates)
+ * - All job-related data (JobStatus, JobDetail, JobSkill, JobProject, JobDetailQualification, JobDetailBenefitsPerks, Jobs)
+ * 
+ * WARNING: This is a destructive operation and cannot be undone!
+ */
+export const cleanupJobsAndCandidates = async (req: Request, res: Response) => {
+  try {
+    console.log("🧹 Starting cleanup of all jobs and candidates data...");
+
+    // Step 0: Fetch all S3 file URLs before deleting database records
+    console.log("📋 Step 0: Collecting S3 file URLs...");
+    
+    // Get all resume URLs
+    const candidateResumes = await prisma.candidateResume.findMany({
+      select: { resumeUrl: true },
+    });
+    
+    // Get all job description URLs
+    const jobs = await prisma.job.findMany({
+      select: { 
+        descriptionUrl: true,
+        id: true,
+      },
+    });
+    
+    // Get all offer letter URLs
+    const offerLetters = await prisma.offerLetter.findMany({
+      select: { offerLetterUrl: true },
+    });
+
+    // Extract S3 keys from URLs
+    const extractS3Key = (url: string | null): string | null => {
+      if (!url) return null;
+      try {
+        // Extract key from URL format: https://bucket.s3.region.amazonaws.com/key
+        const urlObj = new URL(url);
+        return urlObj.pathname.substring(1); // Remove leading '/'
+      } catch {
+        return null;
+      }
+    };
+
+    const resumeKeys = candidateResumes
+      .map(r => extractS3Key(r.resumeUrl))
+      .filter((key): key is string => key !== null);
+    
+    const jobDescriptionKeys = jobs
+      .map(j => extractS3Key(j.descriptionUrl))
+      .filter((key): key is string => key !== null);
+    
+    const offerLetterKeys = offerLetters
+      .map(ol => extractS3Key(ol.offerLetterUrl))
+      .filter((key): key is string => key !== null);
+
+    console.log(`📊 Found ${resumeKeys.length} resumes, ${jobDescriptionKeys.length} job descriptions, ${offerLetterKeys.length} offer letters to delete from S3`);
+
+    // Step 1: Delete all candidate-related data (in proper order due to foreign key constraints)
+    console.log("📋 Step 1: Deleting candidate test reports...");
+    const deletedTestReports = await prisma.candidateTestReport.deleteMany({});
+    
+    console.log("📋 Step 2: Deleting candidate job status history...");
+    const deletedCandidateJobStatuses = await prisma.candidateJobStatus.deleteMany({});
+    
+    console.log("📋 Step 3: Deleting candidate resumes...");
+    const deletedCandidateResumes = await prisma.candidateResume.deleteMany({});
+    
+    console.log("📋 Step 4: Deleting offer letters...");
+    const deletedOfferLetters = await prisma.offerLetter.deleteMany({});
+    
+    console.log("📋 Step 5: Deleting candidate job applications...");
+    const deletedCandidateJobs = await prisma.candidateJob.deleteMany({});
+    
+    console.log("📋 Step 6: Deleting all candidates...");
+    const deletedCandidates = await prisma.candidate.deleteMany({});
+    
+    // Step 2: Delete all job-related data (in proper order due to foreign key constraints)
+    console.log("📋 Step 7: Deleting job status history...");
+    const deletedJobStatuses = await prisma.jobStatus.deleteMany({});
+    
+    console.log("📋 Step 8: Deleting job detail qualifications...");
+    const deletedJobDetailQualifications = await prisma.jobDetailQualification.deleteMany({});
+    
+    console.log("📋 Step 9: Deleting job detail benefits & perks...");
+    const deletedJobDetailBenefitsPerks = await prisma.jobDetailBenefitsPerks.deleteMany({});
+    
+    console.log("📋 Step 10: Deleting job details...");
+    const deletedJobDetails = await prisma.jobDetail.deleteMany({});
+    
+    console.log("📋 Step 11: Deleting job skills...");
+    const deletedJobSkills = await prisma.jobSkill.deleteMany({});
+    
+    console.log("📋 Step 12: Deleting job projects...");
+    const deletedJobProjects = await prisma.jobProject.deleteMany({});
+    
+    console.log("📋 Step 13: Deleting all jobs...");
+    const deletedJobs = await prisma.job.deleteMany({});
+
+    // Step 3: Delete all files from S3
+    console.log("📋 Step 14: Deleting files from S3...");
+    
+    let s3DeletionResults = {
+      resumes: { deletedCount: 0, errors: [] as any[] },
+      jobDescriptions: { deletedCount: 0, errors: [] as any[] },
+      offerLetters: { deletedCount: 0, errors: [] as any[] },
+    };
+
+    try {
+      // Delete resumes from S3
+      if (resumeKeys.length > 0) {
+        console.log(`🗑️  Deleting ${resumeKeys.length} resume files from S3...`);
+        s3DeletionResults.resumes = await deleteMultipleFromS3(resumeKeys);
+        console.log(`✅ Deleted ${s3DeletionResults.resumes.deletedCount} resume files from S3`);
+      }
+
+      // Delete job descriptions from S3
+      if (jobDescriptionKeys.length > 0) {
+        console.log(`🗑️  Deleting ${jobDescriptionKeys.length} job description files from S3...`);
+        s3DeletionResults.jobDescriptions = await deleteMultipleFromS3(jobDescriptionKeys);
+        console.log(`✅ Deleted ${s3DeletionResults.jobDescriptions.deletedCount} job description files from S3`);
+      }
+
+      // Delete offer letters from S3
+      if (offerLetterKeys.length > 0) {
+        console.log(`🗑️  Deleting ${offerLetterKeys.length} offer letter files from S3...`);
+        s3DeletionResults.offerLetters = await deleteMultipleFromS3(offerLetterKeys);
+        console.log(`✅ Deleted ${s3DeletionResults.offerLetters.deletedCount} offer letter files from S3`);
+      }
+
+      // Also delete by common prefixes to catch any orphaned files
+      console.log("🗑️  Cleaning up orphaned files by prefix...");
+      const prefixResults = await Promise.allSettled([
+        deleteByPrefixFromS3('resumes/'),
+        deleteByPrefixFromS3('job-descriptions/'),
+        deleteByPrefixFromS3('offer-letters/'),
+      ]);
+
+      let orphanedFilesDeleted = 0;
+      prefixResults.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+          orphanedFilesDeleted += result.value.deletedCount;
+          const prefixName = ['resumes', 'job-descriptions', 'offer-letters'][index];
+          console.log(`✅ Deleted ${result.value.deletedCount} orphaned files from ${prefixName}/`);
+        }
+      });
+
+      console.log(`📊 Total S3 files deleted: ${s3DeletionResults.resumes.deletedCount + s3DeletionResults.jobDescriptions.deletedCount + s3DeletionResults.offerLetters.deletedCount + orphanedFilesDeleted}`);
+    } catch (s3Error: any) {
+      console.error("⚠️  Warning: Some S3 files may not have been deleted:", s3Error.message);
+      // Continue even if S3 deletion fails
+    }
+
+    const result = {
+      candidates: {
+        testReports: deletedTestReports.count,
+        jobStatuses: deletedCandidateJobStatuses.count,
+        resumes: deletedCandidateResumes.count,
+        offerLetters: deletedOfferLetters.count,
+        candidateJobs: deletedCandidateJobs.count,
+        candidates: deletedCandidates.count,
+      },
+      jobs: {
+        jobStatuses: deletedJobStatuses.count,
+        jobDetailQualifications: deletedJobDetailQualifications.count,
+        jobDetailBenefitsPerks: deletedJobDetailBenefitsPerks.count,
+        jobDetails: deletedJobDetails.count,
+        jobSkills: deletedJobSkills.count,
+        jobProjects: deletedJobProjects.count,
+        jobs: deletedJobs.count,
+      },
+      s3Files: {
+        resumes: s3DeletionResults.resumes.deletedCount,
+        jobDescriptions: s3DeletionResults.jobDescriptions.deletedCount,
+        offerLetters: s3DeletionResults.offerLetters.deletedCount,
+        totalDeleted: s3DeletionResults.resumes.deletedCount + 
+                      s3DeletionResults.jobDescriptions.deletedCount + 
+                      s3DeletionResults.offerLetters.deletedCount,
+        errors: [
+          ...s3DeletionResults.resumes.errors,
+          ...s3DeletionResults.jobDescriptions.errors,
+          ...s3DeletionResults.offerLetters.errors,
+        ],
+      },
+    };
+
+    console.log("✅ Cleanup completed successfully!");
+    console.log("📊 Deletion Summary:", JSON.stringify(result, null, 2));
+
+    successResponse(
+      res,
+      {
+        message: "All jobs and candidates data have been successfully deleted",
+        deletionSummary: result,
+        totalDeleted: {
+          candidates: Object.values(result.candidates).reduce((sum, count) => sum + count, 0),
+          jobs: Object.values(result.jobs).reduce((sum, count) => sum + count, 0),
+          s3Files: result.s3Files.totalDeleted,
+        },
+      },
+      {},
+      "Cleanup completed successfully",
+      200
+    );
+    return;
+  } catch (error: any) {
+    console.error("❌ Error during cleanup:", error);
+    errorResponse(
+      res,
+      {},
+      error,
+      "Failed to cleanup jobs and candidates data",
+      500
+    );
+    return;
+  }
+};
+
+/**
+ * Clean up all jobs and candidates data using transaction
+ * Alternative method using Prisma transaction for atomic operations
+ * 
+ * WARNING: This is a destructive operation and cannot be undone!
+ */
+export const cleanupJobsAndCandidatesWithTransaction = async (req: Request, res: Response) => {
+  try {
+    console.log("🧹 Starting cleanup of all jobs and candidates data (with transaction)...");
+
+    // Use Prisma transaction with increased timeout (30 seconds)
+    const result = await prisma.$transaction(async (tx) => {
+      // Step 1: Delete all candidate-related data (in proper order due to foreign key constraints)
+      console.log("📋 Step 1: Deleting candidate test reports...");
+      const deletedTestReports = await tx.candidateTestReport.deleteMany({});
+      
+      console.log("📋 Step 2: Deleting candidate job status history...");
+      const deletedCandidateJobStatuses = await tx.candidateJobStatus.deleteMany({});
+      
+      console.log("📋 Step 3: Deleting candidate resumes...");
+      const deletedCandidateResumes = await tx.candidateResume.deleteMany({});
+      
+      console.log("📋 Step 4: Deleting candidate job applications...");
+      const deletedCandidateJobs = await tx.candidateJob.deleteMany({});
+      
+      console.log("📋 Step 5: Deleting all candidates...");
+      const deletedCandidates = await tx.candidate.deleteMany({});
+      
+      // Step 2: Delete all job-related data (in proper order due to foreign key constraints)
+      console.log("📋 Step 6: Deleting job status history...");
+      const deletedJobStatuses = await tx.jobStatus.deleteMany({});
+      
+      console.log("📋 Step 7: Deleting job detail qualifications...");
+      const deletedJobDetailQualifications = await tx.jobDetailQualification.deleteMany({});
+      
+      console.log("📋 Step 8: Deleting job detail benefits & perks...");
+      const deletedJobDetailBenefitsPerks = await tx.jobDetailBenefitsPerks.deleteMany({});
+      
+      console.log("📋 Step 9: Deleting job details...");
+      const deletedJobDetails = await tx.jobDetail.deleteMany({});
+      
+      console.log("📋 Step 10: Deleting job skills...");
+      const deletedJobSkills = await tx.jobSkill.deleteMany({});
+      
+      console.log("📋 Step 11: Deleting job projects...");
+      const deletedJobProjects = await tx.jobProject.deleteMany({});
+      
+      console.log("📋 Step 12: Deleting all jobs...");
+      const deletedJobs = await tx.job.deleteMany({});
+
+      return {
+        candidates: {
+          testReports: deletedTestReports.count,
+          jobStatuses: deletedCandidateJobStatuses.count,
+          resumes: deletedCandidateResumes.count,
+          candidateJobs: deletedCandidateJobs.count,
+          candidates: deletedCandidates.count,
+        },
+        jobs: {
+          jobStatuses: deletedJobStatuses.count,
+          jobDetailQualifications: deletedJobDetailQualifications.count,
+          jobDetailBenefitsPerks: deletedJobDetailBenefitsPerks.count,
+          jobDetails: deletedJobDetails.count,
+          jobSkills: deletedJobSkills.count,
+          jobProjects: deletedJobProjects.count,
+          jobs: deletedJobs.count,
+        },
+      };
+    }, {
+      maxWait: 30000, // Maximum time to wait for a transaction slot (30s)
+      timeout: 30000, // Maximum time the transaction can run (30s)
+    });
+
+    console.log("✅ Cleanup completed successfully!");
+    console.log("📊 Deletion Summary:", JSON.stringify(result, null, 2));
+
+    successResponse(
+      res,
+      {
+        message: "All jobs and candidates data have been successfully deleted",
+        deletionSummary: result,
+        totalDeleted: {
+          candidates: Object.values(result.candidates).reduce((sum, count) => sum + count, 0),
+          jobs: Object.values(result.jobs).reduce((sum, count) => sum + count, 0),
+        },
+      },
+      {},
+      "Cleanup completed successfully",
+      200
+    );
+    return;
+  } catch (error: any) {
+    console.error("❌ Error during cleanup:", error);
+    errorResponse(
+      res,
+      {},
+      error,
+      "Failed to cleanup jobs and candidates data. Transaction rolled back.",
+      500
+    );
     return;
   }
 };
