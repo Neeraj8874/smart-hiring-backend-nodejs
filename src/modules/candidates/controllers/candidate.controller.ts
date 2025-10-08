@@ -1097,6 +1097,7 @@ export const fetchAllCandidates = async (req: Request, res: Response) => {
               isActive: true,
               isTestRequired: true,
               createdAt: true,
+              currentStatus: true,
               jobRole: {
                 select: {
                   id: true,
