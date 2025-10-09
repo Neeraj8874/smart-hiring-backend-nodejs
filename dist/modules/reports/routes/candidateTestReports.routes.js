@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const candidateScore_controller_1 = require("../controllers/candidateScore.controller");
+const authMiddleware_1 = require("../../../middleware/authMiddleware");
+const router = (0, express_1.Router)();
+router.post('/', authMiddleware_1.verifyToken, candidateScore_controller_1.getCandidateTestReports);
+router.post('/started', candidateScore_controller_1.candidateTestStartedHandler);
+router.get('/export-csv', authMiddleware_1.verifyToken, candidateScore_controller_1.candidateTestReportExportCsv);
+exports.default = router;
