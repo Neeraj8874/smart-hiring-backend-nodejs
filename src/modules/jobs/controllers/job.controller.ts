@@ -3442,17 +3442,41 @@ export const generateAiJobDescription = async (req: Request, res: Response) => {
 
       jdUrl = url;
 
-      // Update job with new AI-generated JD URL
+      // Update job with AI-generated content and JD URL
       await prisma.job.update({
         where: { id: jobId },
         data: {
           descriptionUrl: url,
+          jobSummary: aiJobDescription.jobSummary,
+          keyResp: aiJobDescription.keyResponsibilities,
+          description: JSON.stringify({
+            aiGenerated: true,
+            generatedAt: new Date().toISOString(),
+            ...aiJobDescription
+          }),
         },
       });
 
     } catch (pdfError) {
       console.error('AI JD PDF generation error:', pdfError);
-      // Continue with response even if PDF generation fails
+
+      // Even if PDF generation fails, save the AI-generated content
+      try {
+        await prisma.job.update({
+          where: { id: jobId },
+          data: {
+            jobSummary: aiJobDescription.jobSummary,
+            keyResp: aiJobDescription.keyResponsibilities,
+            description: JSON.stringify({
+              aiGenerated: true,
+              generatedAt: new Date().toISOString(),
+              ...aiJobDescription
+            }),
+          },
+        });
+      } catch (dbError) {
+        console.error('Failed to save AI content to database:', dbError);
+      }
     }
 
     successResponse(res, {

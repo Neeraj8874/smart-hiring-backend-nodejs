@@ -200,6 +200,7 @@ model CandidateJob {
   resumes           CandidateResume[]
   testReports       CandidateTestReport?
   offerLetters      OfferLetter[]
+  analysis          CandidateJobAnalysis?
 
   @@index([candidateId])
   @@index([jobId])
@@ -225,6 +226,27 @@ model CandidateJobStatus {
   @@index([candidateJobId])
   @@index([status])
   @@map("candidate_job_status")
+}
+
+model CandidateJobAnalysis {
+  id                String       @id @default(uuid())
+  candidateJobId    String       @unique @map("candidate_job_id")
+  matchScore        Int          @map("match_score") // 0-100
+  matchReasons      String[]     @map("match_reasons")
+  missingSkills     String[]     @map("missing_skills")
+  strengths         String[]     // What candidate excels at
+  onboardingPlan    String?      @map("onboarding_plan")
+  talentAcqNotes    String?      @map("talent_acq_notes")
+  fullAnalysis      Json?        @map("full_analysis")
+  analyzedAt        DateTime     @default(now()) @map("analyzed_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+  isActive          Boolean      @default(true) @map("is_active")
+
+  candidateJob      CandidateJob @relation(fields: [candidateJobId], references: [id], onDelete: Cascade)
+
+  @@index([candidateJobId])
+  @@index([matchScore])
+  @@map("candidate_job_analyses")
 }
 
 model OfferLetter {
