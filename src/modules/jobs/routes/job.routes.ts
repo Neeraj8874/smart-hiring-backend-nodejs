@@ -2,6 +2,7 @@ import express from 'express';
 import { createJob, fetchAllJobs, getAllJobs, getJobById, updateJob, createJobWithJD, updateJobStatus, updateJobWithJD, generateAiJobDescription } from '../controllers/job.controller';
 import { verifyToken } from '../../../middleware/authMiddleware';
 import { generateJobDescriptionPdf, getAllJobsPreview, getJobPreviewById } from '../controllers/jobPreview.controller';
+import { batchAnalyzeCandidates, getCandidatesWithAnalysis } from '../../candidates/controllers/candidateAnalysis.controller';
 
 const router = express.Router();
 
@@ -13,6 +14,8 @@ router.get('/preview', verifyToken, getAllJobsPreview);
 router.get('/preview/:id', verifyToken, getJobPreviewById);
 router.post('/generate-jd/:id', verifyToken, generateJobDescriptionPdf)
 router.post('/generate-ai-jd/:id', verifyToken, generateAiJobDescription)
+router.post('/:jobId/analyze-candidates', verifyToken, batchAnalyzeCandidates)
+router.get('/:jobId/candidates-with-analysis', verifyToken, getCandidatesWithAnalysis)
 router.get('/:id', verifyToken, getJobById);
 router.put('/update/:id', verifyToken, updateJob);
 router.put('/update-with-jd/:id', verifyToken, updateJobWithJD);

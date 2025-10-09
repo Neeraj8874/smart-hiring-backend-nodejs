@@ -7,6 +7,7 @@ import { HTTP_STATUS } from '../../../constants/statusCodes';
 import { ERROR_MESSAGES, JOB_MESSAGES } from '../../../constants/messages';
 import { uploadToS3 } from '../../../services/S3UploadService';
 import { parseFileWithOCR } from '../../../services/ocrService';
+import candidateAnalysisService from '../../../services/candidateAnalysisService';
 const FormData = require('form-data');
 
 
@@ -374,6 +375,60 @@ export const uploadResumes = async (req: Request, res: Response) => {
             status: result.candidateJob.currentStatus?.status || 'APPLIED',
             parsedData: parsed.data,
             fileName: file.originalname,
+          });
+
+          // Auto-trigger AI analysis in the background (non-blocking)
+          setImmediate(async () => {
+            try {
+              const jobWithDetails = await prisma.job.findUnique({
+                where: { id: jobId },
+                include: {
+                  jobRole: true,
+                  jobSkills: {
+                    where: { isActive: true },
+                    include: {
+                      skill: true,
+                      skillLevel: true
+                    }
+                  },
+                  jobDetails: {
+                    include: {
+                      jobDetailQualifications: {
+                        where: { isActive: true },
+                        include: {
+                          qualification: true
+                        }
+                      }
+                    }
+                  }
+                }
+              });
+
+              if (jobWithDetails && parsed.data) {
+                const analysis = await candidateAnalysisService.analyzeCandidateJobMatch(
+                  parsed.data,
+                  jobWithDetails
+                );
+
+                await prisma.candidateJobAnalysis.create({
+                  data: {
+                    candidateJobId: result.candidateJob.id,
+                    matchScore: analysis.matchScore,
+                    matchReasons: analysis.matchReasons,
+                    missingSkills: analysis.missingSkills,
+                    strengths: analysis.strengths,
+                    onboardingPlan: analysis.onboardingPlan,
+                    talentAcqNotes: analysis.talentAcqNotes,
+                    fullAnalysis: analysis as any
+                  }
+                });
+
+                console.log(`✅ Auto-analysis completed for candidate ${result.candidate.email} (Score: ${analysis.matchScore})`);
+              }
+            } catch (analysisError) {
+              console.error('Auto-analysis failed (non-blocking):', analysisError);
+              // Don't fail the upload if analysis fails
+            }
           });
 
         } else {
