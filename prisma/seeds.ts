@@ -124,22 +124,7 @@ async function main() {
     });
   }
 
-  // Working Condition
-  const workingCondition = [
-    '5-day Work Week', '4-day Work Week', 'Night Shift', 'Day Shift',
-    'Flexible Hours', 'Rotating Shifts', 'Weekend Work', 'On-call'
-  ];
-  console.log('⏰ Creating working conditions...');
-  for (const name of workingCondition) {
-    await prisma.workingCondition.upsert({
-      where: { name },
-      update: {},
-      create: {
-        id: uuidv4(),
-        name,
-      },
-    });
-  }
+  // Working Condition - REMOVED (model no longer exists in schema)
 
   // SkillLevels
   const skillLevels = [
@@ -444,7 +429,6 @@ async function main() {
   console.log(`   - Job Types: ${jobTypes.length}`);
   console.log(`   - Customers: ${customers.length}`);
   console.log(`   - Employment Types: ${employmentType.length}`);
-  console.log(`   - Working Conditions: ${workingCondition.length}`);
   console.log(`   - Skill Levels: ${skillLevels.length}`);
   console.log(`   - Skills: ${skills.length}`);
   console.log(`   - Qualifications: ${qualifications.length}`);

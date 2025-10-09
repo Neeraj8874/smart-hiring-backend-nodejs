@@ -1,7 +1,7 @@
 import express from 'express';
 import dotenv from 'dotenv';
 import { jobRoutes, jobMetaRoutes } from './modules/jobs';
-import { candidateRoutes } from './modules/candidates';
+import { candidateRoutes, candidateAnalysisRoutes } from './modules/candidates';
 import { dashboardRoutes } from './modules/dashboard';
 import path from 'path';
 import cors from 'cors';
@@ -47,6 +47,7 @@ app.use('/api/auth', authUserRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/api/jobs/meta', jobMetaRoutes);
 app.use('/api/candidates', candidateRoutes);
+app.use('/api/candidate-jobs', candidateAnalysisRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/admin/roles', roleRoutes);
 app.use('/api/admin/users', adminUserRoutes);
