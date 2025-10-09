@@ -658,6 +658,21 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
       'htmlReport': normalized.htmlReport
     }
 
+    // Check if test is completed (status can be: 'Completed', 'Graded', 'InProgress', 'NotStarted', etc.)
+    const isTestCompleted = normalized.status && 
+                           (normalized.status.toLowerCase() === 'completed' || 
+                            normalized.status.toLowerCase() === 'graded');
+
+    // Get current candidateJob with status to check if already TEST_COMPLETED
+    const currentCandidateJob = await prisma.candidateJob.findUnique({
+      where: { id: cj.id },
+      include: { 
+        currentStatus: true,
+        candidate: true 
+      }
+    });
+
+    // Upsert test report
     const testReport = await prisma.candidateTestReport.upsert({
       where: { candidateJobId: cj.id },
       create: {
@@ -678,6 +693,64 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
       include: { candidateJob: true },
     });
 
+    // Update candidateJob status to TEST_COMPLETED if test is completed and status is not already TEST_COMPLETED
+    let statusUpdated = false;
+    if (isTestCompleted && currentCandidateJob?.currentStatus?.status !== 'TEST_COMPLETED') {
+      // Get userId from request or find a system/admin user
+      let userId = (req as any).user?.id;
+      
+      // If no user in request, try to find a system user or use the first active user
+      if (!userId) {
+        const systemUser = await prisma.user.findFirst({
+          where: { 
+            isActive: true,
+            OR: [
+              { email: { contains: 'system' } },
+              { email: { contains: 'admin' } }
+            ]
+          }
+        });
+        
+        // If no system user, get any active user as fallback
+        if (!systemUser) {
+          const anyUser = await prisma.user.findFirst({
+            where: { isActive: true }
+          });
+          userId = anyUser?.id;
+        } else {
+          userId = systemUser.id;
+        }
+      }
+
+      // Only proceed if we have a valid userId
+      if (userId) {
+        // Create new status entry
+        const newStatus = await prisma.candidateJobStatus.create({
+          data: {
+            status: 'TEST_COMPLETED',
+            candidateJobId: cj.id,
+            createdById: userId,
+            updatedById: userId,
+          },
+        });
+
+        // Update candidateJob with new status and testCompletedAt
+        await prisma.candidateJob.update({
+          where: { id: cj.id },
+          data: {
+            currentStatusId: newStatus.id,
+            testCompletedAt: new Date(),
+            updatedAt: new Date(),
+          },
+        });
+
+        statusUpdated = true;
+        console.log(`✅ Updated candidateJob ${cj.id} status to TEST_COMPLETED (by user: ${userId})`);
+      } else {
+        console.warn(`⚠️  Cannot update status to TEST_COMPLETED: No valid user found for candidateJob ${cj.id}`);
+      }
+    }
+
     successResponse(
       res,
       {
@@ -686,10 +759,15 @@ export async function getCandidateMettlResultForJob(req: Request, res: Response)
         scheduleAccessKey: cj.scheduleAccessKey,
         email: candidateEmail,
         result: testReport.reportData ?? null,
+        statusUpdated: statusUpdated,
+        currentStatus: statusUpdated ? 'TEST_COMPLETED' : currentCandidateJob?.currentStatus?.status,
+        testCompletedAt: statusUpdated ? new Date().toISOString() : cj.testCompletedAt,
         // raw: payload.raw ?? null,
       },
       {},
-      "Candidate test result fetched",
+      statusUpdated 
+        ? "Candidate test result fetched and status updated to TEST_COMPLETED"
+        : "Candidate test result fetched",
       HTTP_STATUS.OK
     );
     return
