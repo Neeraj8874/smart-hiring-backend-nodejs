@@ -18,6 +18,8 @@ const allowedOrigins = [
   'http://13.221.109.161',
   'http://localhost:3000',
   'http://44.222.228.28',
+  'http://13.221.109.161:3000',
+  'http://13.220.100.152:4000',
   process.env.FRONTEND_URL || ''
 ].filter(Boolean);
 
