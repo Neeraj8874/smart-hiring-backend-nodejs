@@ -14,6 +14,7 @@ export const getUsers = async (req: Request, res: Response) => {
       search = '',
       sortBy = 'createdAt',
       order = 'desc',
+      roleIds,
     } = req.query;
 
     const pageNumber = parseInt(page as string);
@@ -21,6 +22,27 @@ export const getUsers = async (req: Request, res: Response) => {
     const skip = (pageNumber - 1) * pageSize;
 
     const whereClause: any = {};
+
+    // Parse roleIds from query: supports comma-separated string or repeated array
+    let roleIdsFilter: string[] | undefined;
+    if (roleIds !== undefined) {
+      if (Array.isArray(roleIds)) {
+        roleIdsFilter = roleIds.filter(Boolean) as string[];
+      } else if (typeof roleIds === 'string') {
+        roleIdsFilter = roleIds
+          .split(',')
+          .map((id) => id.trim())
+          .filter((id) => id.length > 0);
+      }
+
+      if (roleIdsFilter && roleIdsFilter.length > 0) {
+        whereClause.userRoles = {
+          some: {
+            roleId: { in: roleIdsFilter },
+          },
+        };
+      }
+    }
 
     if (search) {
       whereClause.OR = [
