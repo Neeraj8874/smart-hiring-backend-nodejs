@@ -15,6 +15,7 @@ export const getUsers = async (req: Request, res: Response) => {
       sortBy = 'createdAt',
       order = 'desc',
       roleIds,
+      roleKeys,
     } = req.query;
 
     const pageNumber = parseInt(page as string);
@@ -34,14 +35,36 @@ export const getUsers = async (req: Request, res: Response) => {
           .map((id) => id.trim())
           .filter((id) => id.length > 0);
       }
+    }
+
+    // Parse roleKeys from query: supports comma-separated string or repeated array
+    let roleKeysFilter: string[] | undefined;
+    if (roleKeys !== undefined) {
+      if (Array.isArray(roleKeys)) {
+        roleKeysFilter = roleKeys.filter(Boolean) as string[];
+      } else if (typeof roleKeys === 'string') {
+        roleKeysFilter = roleKeys
+          .split(',')
+          .map((key) => key.trim())
+          .filter((key) => key.length > 0);
+      }
+    }
+
+    // Build role filter combining both roleIds and roleKeys
+    if ((roleIdsFilter && roleIdsFilter.length > 0) || (roleKeysFilter && roleKeysFilter.length > 0)) {
+      const roleFilters: any[] = [];
 
       if (roleIdsFilter && roleIdsFilter.length > 0) {
-        whereClause.userRoles = {
-          some: {
-            roleId: { in: roleIdsFilter },
-          },
-        };
+        roleFilters.push({ roleId: { in: roleIdsFilter } });
       }
+
+      if (roleKeysFilter && roleKeysFilter.length > 0) {
+        roleFilters.push({ role: { key: { in: roleKeysFilter } } });
+      }
+
+      whereClause.userRoles = {
+        some: roleFilters.length > 1 ? { OR: roleFilters } : roleFilters[0],
+      };
     }
 
     if (search) {
